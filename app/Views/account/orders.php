@@ -14,6 +14,7 @@ $statusLabels = [
     'refunded' => 'Đã hoàn cọc',
 ];
 $typeLabels = ['purchase' => 'Đơn mua lịch sử', 'deposit' => 'Đặt cọc'];
+$cancellableStatuses = ['pending', 'deposit_pending', 'deposit_paid'];
 ob_start();
 ?>
 <section class="admin-page"><div class="container">
@@ -42,7 +43,16 @@ ob_start();
                     <?php if ((int) $order['discount_total'] > 0): ?><p class="order-message">Đã áp dụng ưu đãi: <?= money($order['discount_total']) ?></p><?php endif; ?>
                     <?php if (!empty($order['refund_amount'])): ?><p class="order-message">Đã hoàn cọc: <?= money($order['refund_amount']) ?></p><?php endif; ?>
                     <?php if (!empty($order['message'])): ?><p class="order-message"><?= e($order['message']) ?></p><?php endif; ?>
-                    <a class="button button-outline order-detail-link" href="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'])) ?>">Xem chi tiết đơn ↗</a>
+                    <div class="order-actions">
+                        <a class="button button-outline order-detail-link" href="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'])) ?>">Xem chi tiết đơn ↗</a>
+                        <?php if (in_array($order['status'], $cancellableStatuses, true)): ?>
+                            <form method="post" action="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'] . '/huy')) ?>"
+                                onsubmit="return confirm('Bạn có chắc muốn hủy đơn này? Nếu đã đặt cọc, showroom sẽ liên hệ về việc hoàn tiền.');">
+                                <input type="hidden" name="_csrf" value="<?= e(\App\Core\Csrf::token()) ?>">
+                                <button class="button button-outline order-cancel-button" type="submit">Hủy đơn</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 </article>
             <?php endforeach; ?>
         </div>

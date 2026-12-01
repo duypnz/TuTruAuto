@@ -46,6 +46,22 @@ ob_start();
                 $orderId = (int) $order['id'];
                 $terminal = in_array($order['status'], ['cancelled', 'refunded'], true);
                 $orderHistory = $histories[$orderId] ?? [];
+                $customerInitiatedCancellation = $order['status'] === 'cancelled'
+                    && ($order['cancel_reason'] ?? '') === 'Khách hàng yêu cầu hủy đơn.';
+                foreach ($orderHistory as $historyEntry) {
+                    if (
+                        $historyEntry['action'] === 'cancel'
+                        && !empty($historyEntry['details']['customer_initiated'])
+                    ) {
+                        $customerInitiatedCancellation = true;
+                        break;
+                    }
+                }
+                $depositAmount = (int) ($order['deposit_amount'] ?? 0);
+                if ($depositAmount <= 0) {
+                    $depositAmount = max(1, (int) round((int) $order['total'] * 0.1));
+                }
+                $remainingRefundAmount = max(0, $depositAmount - (int) ($order['refund_amount'] ?? 0));
                 ?>
                 <article class="customer-order admin-order">
                     <header><div><strong>Đơn #<?= e($orderId) ?></strong><span><?= e($typeLabels[$order['order_type']] ?? $order['order_type']) ?></span></div>
@@ -66,7 +82,7 @@ ob_start();
                     <footer><span>Tổng <strong><?= money($order['total']) ?></strong></span><?php if ((int) $order['discount_total'] > 0): ?><small>Giảm <?= money($order['discount_total']) ?><?= $order['voucher_code'] ? ' · ' . e($order['voucher_code']) : '' ?></small><?php endif; ?></footer>
                     <div class="admin-order-details">
                         <div><span>Tổng giá trị xe</span><strong><?= money($order['total']) ?></strong></div>
-                        <div><span>Tiền cọc (10%)</span><strong><?= $order['deposit_amount'] !== null ? money($order['deposit_amount']) : 'Chưa cập nhật' ?></strong></div>
+                        <div><span>Tiền cọc (10%)</span><strong><?= money($depositAmount) ?></strong></div>
                         <div><span>Lịch nhận xe</span><strong><?= !empty($order['delivery_at']) ? e(date('d/m/Y H:i', strtotime($order['delivery_at']))) : 'Chưa hẹn' ?></strong></div>
                         <div><span>Đối soát tiền cọc</span><strong><?= !empty($order['payment_verified_at']) ? 'Đã xác nhận · ' . e(date('d/m/Y H:i', strtotime($order['payment_verified_at']))) : 'Chưa xác nhận' ?></strong></div>
                         <div><span>Tham chiếu giao dịch</span><strong><?= !empty($order['payment_reference']) ? e($order['payment_reference']) : '—' ?></strong></div>
@@ -81,7 +97,7 @@ ob_start();
                                 <div class="order-history-item">
                                     <span><?= e(date('d/m/Y H:i', strtotime($entry['created_at']))) ?></span>
                                     <span class="order-status status-<?= e($entry['to_status']) ?>"><?= e($statusLabels[$entry['to_status']] ?? $entry['to_status']) ?></span>
-                                    <p><?= e($actionLabels[$entry['action']] ?? $entry['action']) ?><?= !empty($entry['actor_name']) ? ' · ' . e($entry['actor_name']) : '' ?><?= !empty($entry['note']) ? ' · ' . e($entry['note']) : '' ?></p>
+                                    <p><?= e($actionLabels[$entry['action']] ?? $entry['action']) ?><?= $entry['from_status'] !== null ? ' · ' . e($statusLabels[$entry['from_status']] ?? $entry['from_status']) . ' → ' . e($statusLabels[$entry['to_status']] ?? $entry['to_status']) : '' ?><?= !empty($entry['actor_name']) ? ' · Người thực hiện: ' . e($entry['actor_name']) : '' ?><?= !empty($entry['note']) ? ' · ' . e($entry['note']) : '' ?></p>
                                 </div>
                             <?php endforeach; ?>
                         </div>
@@ -117,7 +133,7 @@ ob_start();
                     <?php if (in_array($order['status'], ['deposit_paid', 'cancelled'], true)): ?>
                         <form method="post" action="<?= e(url('/admin/don-hang/' . $orderId . '/hoan-coc')) ?>" class="order-status-form order-action-form">
                             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
-                            <label>Số tiền hoàn<input name="refund_amount" type="number" min="1" step="1000000" required value="<?= max(0, (int) ($order['deposit_amount'] ?? 0) - (int) ($order['refund_amount'] ?? 0)) ?>"></label>
+                            <label>Số tiền hoàn<input name="refund_amount" type="number" min="<?= $customerInitiatedCancellation ? $remainingRefundAmount : 1 ?>" max="<?= $remainingRefundAmount ?>" step="1" required value="<?= $remainingRefundAmount ?>" <?= $customerInitiatedCancellation ? 'readonly' : '' ?>></label>
                             <label>Phương thức<select name="refund_method"><option value="bank" <?= ($order['refund_method'] ?? 'bank') === 'bank' ? 'selected' : '' ?>>Chuyển khoản</option><option value="cash" <?= ($order['refund_method'] ?? '') === 'cash' ? 'selected' : '' ?>>Tiền mặt</option></select></label>
                             <label class="order-action-note">Ghi chú hoàn tiền<input name="refund_note" maxlength="500" placeholder="Số tài khoản, ngày chuyển..."></label>
                             <button class="button button-outline" type="submit">Ghi nhận hoàn cọc</button>

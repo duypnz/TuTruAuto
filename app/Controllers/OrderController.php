@@ -48,6 +48,43 @@ final class OrderController extends Controller
         ]);
     }
 
+    public function cancelCustomerOrder(array $params): void
+    {
+        if (!$this->requireCustomer()) {
+            return;
+        }
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            echo 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.';
+            return;
+        }
+
+        $customerId = (int) $_SESSION['user']['id'];
+        $orderId = (int) ($params['id'] ?? 0);
+        $order = (new CustomerOrder())->findForCustomerById($customerId, $orderId);
+        if (!$order) {
+            http_response_code(404);
+            $this->render('errors/404');
+            return;
+        }
+
+        try {
+            (new OrderManagementService())->cancel(
+                $orderId,
+                'Khách hàng yêu cầu hủy đơn.',
+                $customerId,
+                $this->actorName(),
+                true
+            );
+            $_SESSION['_success'] = $order['status'] === 'deposit_paid'
+                ? 'Đã hủy đơn. Showroom sẽ liên hệ về việc hoàn tiền cọc.'
+                : 'Đã hủy đơn.';
+        } catch (OrderException $error) {
+            $_SESSION['_flash'] = $error->getMessage();
+        }
+        $this->redirect('/tai-khoan/don-hang');
+    }
+
     public function adminOrders(): void
     {
         $this->requireAdmin();

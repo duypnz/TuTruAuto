@@ -135,13 +135,14 @@ final class OrderManagementService
         int $orderId,
         string $reason,
         ?int $actorId,
-        ?string $actorName
+        ?string $actorName,
+        bool $customerInitiated = false
     ): void {
         $reason = trim($reason);
         if ($reason === '') {
             throw new OrderException('Vui lòng nhập lý do hủy đơn.');
         }
-        $this->transaction->run(function () use ($orderId, $reason, $actorId, $actorName): void {
+        $this->transaction->run(function () use ($orderId, $reason, $actorId, $actorName, $customerInitiated): void {
             $order = $this->findOrder($orderId);
             $current = (string) $order['status'];
             $this->assertTransition($current, 'cancelled');
@@ -163,7 +164,10 @@ final class OrderManagementService
                 $historyNote,
                 $actorId,
                 $actorName,
-                ['refund_required' => $current === 'deposit_paid']
+                [
+                    'refund_required' => $current === 'deposit_paid',
+                    'customer_initiated' => $customerInitiated,
+                ]
             );
         });
     }
@@ -187,7 +191,29 @@ final class OrderManagementService
             $current = (string) $order['status'];
             $this->assertTransition($current, 'refunded');
             $depositAmount = (int) ($order['deposit_amount'] ?? 0);
+            if ($depositAmount <= 0) {
+                $depositAmount = max(1, (int) round((int) $order['total'] * 0.1));
+            }
             $alreadyRefunded = (int) ($order['refund_amount'] ?? 0);
+            $customerInitiatedCancellation = $current === 'cancelled'
+                && ($order['cancel_reason'] ?? '') === 'Khách hàng yêu cầu hủy đơn.';
+            if ($current === 'cancelled') {
+                foreach ($this->history->forOrder($orderId) as $entry) {
+                    if (
+                        $entry['action'] === 'cancel'
+                        && !empty($entry['details']['customer_initiated'])
+                    ) {
+                        $customerInitiatedCancellation = true;
+                        break;
+                    }
+                }
+            }
+            if (
+                $customerInitiatedCancellation
+                && $amount !== $depositAmount - $alreadyRefunded
+            ) {
+                throw new OrderException('Đơn khách hàng tự hủy phải được hoàn đủ số tiền đặt cọc còn lại.');
+            }
             if ($depositAmount > 0 && $amount > $depositAmount - $alreadyRefunded) {
                 throw new OrderException('Số tiền hoàn không được vượt quá tiền cọc chưa hoàn.');
             }
