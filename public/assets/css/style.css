@@ -2306,6 +2306,12 @@ a {
 .order-car strong, .order-car small { display: block; }
 .order-car strong { font-size: 12px; }
 .order-car small { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.order-actions .button { min-width: 160px; white-space: nowrap; }
+.order-actions .order-detail-link { margin: 0; }
+.order-actions form { margin: 0; }
+.order-cancel-button { border-color: #d7a29a; color: #a13d2d; }
+.order-cancel-button:hover { border-color: #c97b6e; background: #fbe9e6; }
 .customer-order>footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; }
 .customer-order>footer strong { margin-left: 8px; font-size: 14px; }
 .customer-order>footer>small { color: #287044; }
