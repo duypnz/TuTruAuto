@@ -38,7 +38,17 @@ ob_start();
                     <div class="customer-deposit-details">
                         <div><span>Giá xe dự kiến</span><strong><?= money($order['total']) ?></strong></div>
                         <div><span>Tiền đặt cọc</span><strong><?= $order['deposit_amount'] !== null ? money($order['deposit_amount']) : 'Chưa được xác nhận' ?></strong></div>
-                        <div><span>Thời gian nhận xe</span><strong><?= !empty($order['delivery_at']) ? e(date('d/m/Y H:i', strtotime($order['delivery_at']))) : 'Showroom sẽ cập nhật sau' ?></strong></div>
+                        <?php
+                        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+                        $estimatedDate = trim((string) ($paymentInfo['estimated_delivery_date'] ?? ''));
+                        if ($estimatedDate === '') {
+                            $leadTime = max(1, (int) ($paymentInfo['lead_time_days'] ?? 21));
+                            $estimatedDate = (new DateTimeImmutable($order['created_at']))
+                                ->modify('+' . $leadTime . ' days')
+                                ->format('Y-m-d');
+                        }
+                        ?>
+                        <div><span>Ngày nhận xe dự kiến</span><strong><?= !empty($order['delivery_at']) ? e(date('d/m/Y H:i', strtotime($order['delivery_at']))) : e(date('d/m/Y', strtotime($estimatedDate))) ?></strong></div>
                     </div>
                     <?php if ((int) $order['discount_total'] > 0): ?><p class="order-message">Đã áp dụng ưu đãi: <?= money($order['discount_total']) ?></p><?php endif; ?>
                     <?php if (!empty($order['refund_amount'])): ?><p class="order-message">Đã hoàn cọc: <?= money($order['refund_amount']) ?></p><?php endif; ?>

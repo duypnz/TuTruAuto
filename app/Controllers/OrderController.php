@@ -8,6 +8,7 @@ use App\Core\Csrf;
 use App\Exceptions\OrderException;
 use App\Models\CustomerOrder;
 use App\Models\OrderStatusHistory;
+use App\Models\SiteSetting;
 use App\Services\OrderManagementService;
 use DateTimeImmutable;
 
@@ -40,6 +41,15 @@ final class OrderController extends Controller
             $this->render('errors/404');
             return;
         }
+        $payment = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $bankFields = ['bank_name', 'bank_code', 'bank_account', 'bank_holder', 'bank_branch'];
+        $currentBank = (new SiteSetting())->paymentDetails();
+        foreach ($bankFields as $field) {
+            if (trim((string) ($payment[$field] ?? '')) === '') {
+                $payment[$field] = $currentBank[$field] ?? '';
+            }
+        }
+        $order['payment_info'] = $payment;
         $this->render('account/order-show', [
             'title' => 'Chi tiết đơn đặt cọc #' . $order['id'],
             'order' => $order,
@@ -136,14 +146,34 @@ final class OrderController extends Controller
         }
 
         try {
+            $inventoryStatus = (string) ($_POST['inventory_status'] ?? 'unverified');
             (new OrderManagementService())->updateDetails(
                 (int) ($params['id'] ?? 0),
                 (string) ($_POST['status'] ?? ''),
                 $deliveryAt,
+                $inventoryStatus,
+                filter_var($_POST['lead_time_days'] ?? 21, FILTER_VALIDATE_INT) ?: 21,
                 $this->actorId(),
                 $this->actorName()
             );
-            $_SESSION['_flash'] = 'Đã cập nhật trạng thái và lịch nhận xe.';
+            $_SESSION['_flash'] = match ($inventoryStatus) {
+                'in_stock' => 'Đã xác nhận: xe còn hàng tại showroom.',
+                'preorder' => 'Đã xác nhận: xe đang chờ về showroom.',
+                default => 'Đã lưu trạng thái chưa xác nhận tồn kho.',
+            };
+            $orderId = (int) ($params['id'] ?? 0);
+            $updatedOrder = (new CustomerOrder())->findForCustomerById(null, $orderId);
+            if ($updatedOrder !== null) {
+                try {
+                    (new \App\Services\EmailService())->sendInventoryStatusUpdate($updatedOrder, $inventoryStatus);
+                } catch (\Throwable $error) {
+                    error_log(sprintf(
+                        'Inventory status email failed for order #%d: %s',
+                        $orderId,
+                        $error->getMessage()
+                    ));
+                }
+            }
         } catch (OrderException $error) {
             $_SESSION['_flash'] = $error->getMessage();
         }

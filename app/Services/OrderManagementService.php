@@ -47,10 +47,12 @@ final class OrderManagementService
         int $orderId,
         string $status,
         ?string $deliveryAt,
+        string $inventoryStatus,
+        int $leadTimeDays,
         ?int $actorId,
         ?string $actorName
     ): void {
-        $this->transaction->run(function () use ($orderId, $status, $deliveryAt, $actorId, $actorName): void {
+        $this->transaction->run(function () use ($orderId, $status, $deliveryAt, $inventoryStatus, $leadTimeDays, $actorId, $actorName): void {
             $order = $this->findOrder($orderId);
             $current = (string) $order['status'];
             if (in_array($current, ['cancelled', 'refunded'], true)) {
@@ -62,14 +64,45 @@ final class OrderManagementService
             if ($current !== $status) {
                 $this->assertTransition($current, $status);
             }
+            if (!in_array($inventoryStatus, ['unverified', 'in_stock', 'preorder'], true)) {
+                throw new OrderException('Trạng thái tồn kho không hợp lệ.');
+            }
+            $leadTimeDays = max(1, min(365, $leadTimeDays));
+            $paymentInfo = [];
+            if (is_string($order['payment_info_json'] ?? null) && trim((string) $order['payment_info_json']) !== '') {
+                $decoded = json_decode((string) $order['payment_info_json'], true);
+                if (is_array($decoded)) {
+                    $paymentInfo = $decoded;
+                }
+            }
+            $paymentInfo['inventory_status'] = $inventoryStatus;
+            $paymentInfo['lead_time_days'] = $leadTimeDays;
+            if (in_array($inventoryStatus, ['in_stock', 'preorder'], true)) {
+                $paymentInfo['estimated_delivery_date'] = (new \DateTimeImmutable())
+                    ->modify('+' . $leadTimeDays . ' days')
+                    ->format('Y-m-d');
+            } else {
+                unset($paymentInfo['estimated_delivery_date']);
+            }
 
             $this->orders->applyManagementChanges($orderId, [
                 'status' => $status,
                 'delivery_at' => $deliveryAt,
+                'payment_info_json' => json_encode(
+                    $paymentInfo,
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                ),
             ]);
             $note = $deliveryAt !== null
                 ? 'Cập nhật lịch nhận xe: ' . $deliveryAt
                 : 'Cập nhật thông tin quản lý đơn hàng.';
+            $inventoryLabels = [
+                'unverified' => 'Chưa xác nhận tồn kho',
+                'in_stock' => 'Còn hàng tại showroom',
+                'preorder' => 'Đặt cọc chờ xe về',
+            ];
+            $note .= ' Tồn kho: ' . $inventoryLabels[$inventoryStatus]
+                . '. Dự kiến nhận xe sau ' . $leadTimeDays . ' ngày.';
             $this->history->record(
                 $orderId,
                 $current,

@@ -15,7 +15,7 @@ ob_start();
         <form method="post" action="<?= e(url('/admin/thanh-toan')) ?>" class="admin-payment-form">
             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
             <label>Tên ngân hàng<input name="bank_name" maxlength="120" value="<?= e($details['bank_name'] ?? '') ?>" placeholder="Ví dụ: Ngân hàng ..."></label>
-            <label>Mã ngân hàng (không bắt buộc)<input name="bank_code" maxlength="120" value="<?= e($details['bank_code'] ?? '') ?>"></label>
+            <label>BIN VietQR (6 chữ số)<input name="bank_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="<?= e($details['bank_code'] ?? '') ?>" placeholder="Ví dụ: 970422"></label>
             <label>Số tài khoản<input name="bank_account" inputmode="numeric" maxlength="30" value="<?= e($details['bank_account'] ?? '') ?>" placeholder="6-30 chữ số"></label>
             <label>Chủ tài khoản<input name="bank_holder" maxlength="120" value="<?= e($details['bank_holder'] ?? '') ?>"></label>
             <label>Chi nhánh (không bắt buộc)<input name="bank_branch" maxlength="120" value="<?= e($details['bank_branch'] ?? '') ?>"></label>

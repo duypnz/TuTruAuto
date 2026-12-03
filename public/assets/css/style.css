@@ -1190,6 +1190,36 @@ a {
     .payment-method dl>div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; font-size: 11px; }
     .payment-method dt { color: var(--muted); }
     .payment-method dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+    .bank-payment-details { display: block; }
+    .bank-payment-details summary {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        list-style: none;
+        user-select: none;
+    }
+    .bank-payment-details summary::-webkit-details-marker { display: none; }
+    .bank-payment-details summary h3 { flex: 1; margin: 0; }
+    .bank-payment-toggle {
+        width: 10px;
+        height: 10px;
+        flex: 0 0 auto;
+        border-right: 2px solid var(--green);
+        border-bottom: 2px solid var(--green);
+        transform: rotate(-45deg);
+        transition: transform .18s ease;
+    }
+    .bank-payment-details[open] .bank-payment-toggle { transform: rotate(45deg); }
+    .bank-payment-content {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+    }
     .payment-disclaimer { margin: 0; padding: 12px; background: #fff6e8; color: #795b27; font-size: 10px; line-height: 1.6; }
     .order-detail-link { margin: 8px 0 0; }
 
@@ -3154,26 +3184,44 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .deposit-payment-method legend { padding: 0 6px; font-weight: 700; }
 .deposit-payment-method label { display: flex; align-items: center; gap: 8px; }
-.fake-payment-qr {
-    width: 180px;
-    min-height: 180px;
+.payment-qr {
+    width: 220px;
     display: grid;
-    place-items: center;
-    margin: 10px 0 16px;
-    border: 10px solid #17201d;
-    background:
-        linear-gradient(45deg, #17201d 25%, transparent 25%, transparent 75%, #17201d 75%),
-        linear-gradient(45deg, #17201d 25%, #fff 25%, #fff 75%, #17201d 75%);
-    background-size: 18px 18px;
-    background-position: 0 0, 9px 9px;
-    color: #17201d;
-}
-.fake-payment-qr .fake-qr-mark,
-.fake-payment-qr strong,
-.fake-payment-qr small {
+    gap: 6px;
+    margin: 10px auto 16px 0;
+    padding: 10px;
+    border: 1px solid var(--line);
     background: #fff;
-    padding: 4px 6px;
     text-align: center;
+}
+.payment-qr img {
+    width: 200px;
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+.bank-payment-content .payment-qr {
+    margin: 10px 0 16px;
+    align-self: flex-start;
+}
+.payment-qr strong { color: var(--green); font-size: 12px; }
+.payment-qr small { color: var(--muted); }
+.payment-qr-placeholder {
+    min-height: 200px;
+    place-content: center;
+    place-items: center;
+    border-style: dashed;
+    background: #f7f9f7;
+}
+.payment-qr-placeholder-icon {
+    display: grid;
+    width: 96px;
+    height: 96px;
+    place-items: center;
+    border: 8px solid #dfe7df;
+    color: #a3b0a4;
+    font-size: 58px;
+    line-height: 1;
 }
 .installment-rate { color: var(--green); font-weight: 700; }
 .installment-result strong { display: inline-block; }
