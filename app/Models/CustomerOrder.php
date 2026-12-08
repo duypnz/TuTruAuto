@@ -242,6 +242,7 @@ final class CustomerOrder
             'status', 'delivery_at', 'payment_reference', 'payment_note',
             'payment_verified_at', 'payment_verified_by', 'cancelled_at', 'cancel_reason',
             'refund_amount', 'refund_method', 'refund_note', 'refunded_at', 'refunded_by',
+            'payment_info_json',
         ];
         $sets = [];
         $params = ['id' => $orderId];

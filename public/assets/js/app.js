@@ -11,6 +11,19 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     syncHashActiveLink();
     window.addEventListener('hashchange', syncHashActiveLink);
+
+    document.querySelectorAll('.bank-payment-details').forEach((details) => {
+        details.addEventListener('toggle', () => {
+            if (!details.open) return;
+            details.querySelectorAll('[data-payment-qr-src]').forEach((image) => {
+                if (!image.dataset.loaded) {
+                    image.src = image.dataset.paymentQrSrc;
+                    image.dataset.loaded = 'true';
+                }
+            });
+        });
+    });
+
     const carModelViewer = document.querySelector('#car-3d-model');
     const openCar3dButton = document.querySelector('[data-open-car-3d]');
     const car3dPanel = document.querySelector('[data-car-3d-panel]');

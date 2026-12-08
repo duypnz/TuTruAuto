@@ -62,6 +62,14 @@ ob_start();
                     $depositAmount = max(1, (int) round((int) $order['total'] * 0.1));
                 }
                 $remainingRefundAmount = max(0, $depositAmount - (int) ($order['refund_amount'] ?? 0));
+                $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+                $inventoryStatus = (string) ($paymentInfo['inventory_status'] ?? 'unverified');
+                $leadTimeDays = max(1, (int) ($paymentInfo['lead_time_days'] ?? 21));
+                $inventoryLabels = [
+                    'unverified' => 'Chưa xác nhận tồn kho',
+                    'in_stock' => 'Còn hàng tại showroom',
+                    'preorder' => 'Đặt cọc chờ xe về',
+                ];
                 ?>
                 <article class="customer-order admin-order">
                     <header><div><strong>Đơn #<?= e($orderId) ?></strong><span><?= e($typeLabels[$order['order_type']] ?? $order['order_type']) ?></span></div>
@@ -87,6 +95,7 @@ ob_start();
                         <div><span>Đối soát tiền cọc</span><strong><?= !empty($order['payment_verified_at']) ? 'Đã xác nhận · ' . e(date('d/m/Y H:i', strtotime($order['payment_verified_at']))) : 'Chưa xác nhận' ?></strong></div>
                         <div><span>Tham chiếu giao dịch</span><strong><?= !empty($order['payment_reference']) ? e($order['payment_reference']) : '—' ?></strong></div>
                         <div><span>Ghi chú đối soát</span><strong><?= !empty($order['payment_note']) ? e($order['payment_note']) : '—' ?></strong></div>
+                        <div><span>Tình trạng tồn kho</span><strong><?= e($inventoryLabels[$inventoryStatus] ?? $inventoryLabels['unverified']) ?></strong></div>
                         <?php if (!empty($order['cancel_reason'])): ?><div><span>Lý do hủy</span><strong><?= e($order['cancel_reason']) ?></strong></div><?php endif; ?>
                         <?php if (!empty($order['refund_amount'])): ?><div><span>Đã hoàn cọc</span><strong><?= money($order['refund_amount']) ?> · <?= $order['refund_method'] === 'bank' ? 'Chuyển khoản' : 'Tiền mặt' ?></strong></div><?php endif; ?>
                     </div>
@@ -110,6 +119,16 @@ ob_start();
                             </label>
                             <label>Ngày giờ nhận xe
                                 <input type="datetime-local" name="delivery_at" value="<?= !empty($order['delivery_at']) ? e(date('Y-m-d\TH:i', strtotime($order['delivery_at']))) : '' ?>">
+                            </label>
+                            <label>Xác nhận tồn kho
+                                <select name="inventory_status">
+                                    <?php foreach ($inventoryLabels as $key => $label): ?>
+                                        <option value="<?= e($key) ?>" <?= $inventoryStatus === $key ? 'selected' : '' ?>><?= e($label) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label>Thời gian nhận xe dự kiến (ngày)
+                                <input type="number" name="lead_time_days" min="1" max="365" value="<?= e((string) $leadTimeDays) ?>">
                             </label>
                             <button class="button button-dark" type="submit">Lưu cập nhật</button>
                         </form>

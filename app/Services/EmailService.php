@@ -37,6 +37,21 @@ final class EmailService
         );
     }
 
+    public function sendInventoryStatusUpdate(array $order, string $inventoryStatus): void
+    {
+        $message = match ($inventoryStatus) {
+            'in_stock' => 'Showroom đã xác nhận xe còn hàng tại cửa hàng.',
+            'preorder' => 'Showroom đã xác nhận xe cần chờ về; thời gian nhận xe được cập nhật trên đơn hàng.',
+            default => 'Showroom đang kiểm tra tồn kho xe và sẽ thông báo kết quả.',
+        };
+        $this->sendOrderEmail(
+            $order,
+            'Tu Tru Auto - Xác nhận tồn kho đơn hàng #' . (int) ($order['id'] ?? 0),
+            'Cập nhật tình trạng tồn kho.',
+            $message
+        );
+    }
+
     public function sendTestEmail(string $recipient): void
     {
         $recipient = trim($recipient);

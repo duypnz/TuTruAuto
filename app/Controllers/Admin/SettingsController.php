@@ -38,14 +38,16 @@ final class SettingsController extends Controller
             }
         }
         if (
-            ($details['bank_name'] !== '' || $details['bank_account'] !== '' || $details['bank_holder'] !== '')
+            ($details['bank_name'] !== '' || $details['bank_code'] !== '' || $details['bank_account'] !== '' || $details['bank_holder'] !== '')
             && (
                 $details['bank_name'] === ''
+                || $details['bank_code'] === ''
+                || !preg_match('/^[0-9]{6}$/', $details['bank_code'])
                 || !preg_match('/^[0-9]{6,30}$/', $details['bank_account'])
                 || $details['bank_holder'] === ''
             )
         ) {
-            $_SESSION['_flash'] = 'Để bật chuyển khoản, hãy nhập tên ngân hàng, số tài khoản 6-30 chữ số và tên chủ tài khoản.';
+            $_SESSION['_flash'] = 'Để bật chuyển khoản và QR, hãy nhập tên ngân hàng, BIN VietQR 6 chữ số, số tài khoản 6-30 chữ số và tên chủ tài khoản.';
             $this->redirect('/admin/thanh-toan');
         }
 
