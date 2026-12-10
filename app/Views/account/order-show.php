@@ -61,7 +61,12 @@ ob_start();
 <section class="admin-page"><div class="container">
     <div class="admin-heading">
         <div><span class="eyebrow"><span></span> TÀI KHOẢN CỦA BẠN</span><h1>Chi tiết đơn #<?= e($order['id']) ?></h1><p>Thông tin xe, tiền đặt cọc, hướng dẫn thanh toán và lịch nhận xe.</p></div>
-        <a class="button button-outline" href="<?= e(url('/tai-khoan/don-hang')) ?>">← Danh sách đơn</a>
+        <div class="order-actions">
+            <?php if ($order['status'] === 'purchased'): ?>
+                <a class="button button-dark" href="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'] . '/hoa-don')) ?>">Xem hóa đơn</a>
+            <?php endif; ?>
+            <a class="button button-outline" href="<?= e(url('/tai-khoan/don-hang')) ?>">← Danh sách đơn</a>
+        </div>
     </div>
     <?php if (is_string($success) && $success !== ''): ?><div class="profile-success" role="status"><?= e($success) ?></div><?php endif; ?>
     <article class="customer-order">

@@ -41,6 +41,7 @@ $router->post('/tu-van', [CarController::class, 'submitAdvice']);
 $router->post('/xe/{slug}/danh-gia', [CarController::class, 'submitReview']);
 $router->post('/voucher/kiem-tra', [CarController::class, 'checkVoucher']);
 $router->get('/tai-khoan/don-hang', [OrderController::class, 'customerOrders']);
+$router->get('/tai-khoan/don-hang/{id}/hoa-don', [OrderController::class, 'customerInvoice']);
 $router->get('/tai-khoan/don-hang/{id}', [OrderController::class, 'customerOrderDetail']);
 $router->get('/dang-nhap', [AuthController::class, 'loginForm']);
 $router->post('/dang-nhap', [AuthController::class, 'login']);
@@ -69,6 +70,7 @@ $router->post('/yeu-thich/{slug}/toggle', [CarController::class, 'toggleFavorite
 $router->get('/admin/xe', [AdminCarController::class, 'index']);
 $router->get('/admin/don-hang', [OrderController::class, 'adminOrders']);
 $router->post('/admin/don-hang/{id}/cap-nhat', [OrderController::class, 'updateOrder']);
+$router->post('/admin/don-hang/{id}/gui-hoa-don', [OrderController::class, 'resendPurchaseInvoice']);
 $router->post('/admin/don-hang/{id}/doi-soat', [OrderController::class, 'verifyPayment']);
 $router->post('/admin/don-hang/{id}/huy', [OrderController::class, 'cancelOrder']);
 $router->post('/admin/don-hang/{id}/hoan-coc', [OrderController::class, 'refundDeposit']);

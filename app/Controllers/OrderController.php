@@ -58,6 +58,37 @@ final class OrderController extends Controller
         ]);
     }
 
+    public function customerInvoice(array $params): void
+    {
+        if (!$this->requireCustomer()) {
+            return;
+        }
+
+        $order = (new CustomerOrder())->findForCustomerById(
+            (int) $_SESSION['user']['id'],
+            (int) ($params['id'] ?? 0)
+        );
+        if (!$order || $order['status'] !== 'purchased') {
+            http_response_code(404);
+            $this->render('errors/404');
+            return;
+        }
+
+        $issuedAt = $order['updated_at'] ?? $order['created_at'];
+        foreach ((new OrderStatusHistory())->forOrder((int) $order['id']) as $entry) {
+            if ($entry['to_status'] === 'purchased') {
+                $issuedAt = $entry['created_at'];
+                break;
+            }
+        }
+
+        $this->render('account/invoice', [
+            'title' => 'Hóa đơn đơn hàng #' . $order['id'],
+            'order' => $order,
+            'issuedAt' => $issuedAt,
+        ]);
+    }
+
     public function cancelCustomerOrder(array $params): void
     {
         if (!$this->requireCustomer()) {
@@ -146,9 +177,14 @@ final class OrderController extends Controller
         }
 
         try {
+            $orderId = (int) ($params['id'] ?? 0);
+            $previousOrder = (new CustomerOrder())->findRawById($orderId);
+            $sendInvoice = $previousOrder !== null
+                && ($previousOrder['status'] ?? '') !== 'purchased'
+                && trim((string) ($_POST['status'] ?? '')) === 'purchased';
             $inventoryStatus = (string) ($_POST['inventory_status'] ?? 'unverified');
             (new OrderManagementService())->updateDetails(
-                (int) ($params['id'] ?? 0),
+                $orderId,
                 (string) ($_POST['status'] ?? ''),
                 $deliveryAt,
                 $inventoryStatus,
@@ -161,21 +197,71 @@ final class OrderController extends Controller
                 'preorder' => 'Đã xác nhận: xe đang chờ về showroom.',
                 default => 'Đã lưu trạng thái chưa xác nhận tồn kho.',
             };
-            $orderId = (int) ($params['id'] ?? 0);
-            $updatedOrder = (new CustomerOrder())->findForCustomerById(null, $orderId);
+            $updatedOrder = (new CustomerOrder())->findById($orderId);
             if ($updatedOrder !== null) {
-                try {
-                    (new \App\Services\EmailService())->sendInventoryStatusUpdate($updatedOrder, $inventoryStatus);
-                } catch (\Throwable $error) {
-                    error_log(sprintf(
-                        'Inventory status email failed for order #%d: %s',
-                        $orderId,
-                        $error->getMessage()
-                    ));
+                if ($updatedOrder['order_type'] === 'deposit') {
+                    try {
+                        (new \App\Services\EmailService())->sendInventoryStatusUpdate($updatedOrder, $inventoryStatus);
+                    } catch (\Throwable $error) {
+                        error_log(sprintf(
+                            'Inventory status email failed for order #%d: %s',
+                            $orderId,
+                            $error->getMessage()
+                        ));
+                    }
+                }
+
+                if ($sendInvoice) {
+                    try {
+                        (new \App\Services\EmailService())->sendPurchaseInvoice($updatedOrder);
+                        $_SESSION['_flash'] = 'Đã cập nhật đơn hàng và gửi hóa đơn tới ' . $updatedOrder['email'] . '.';
+                    } catch (\Throwable $error) {
+                        error_log(sprintf(
+                            'Purchase invoice email failed for order #%d: %s',
+                            $orderId,
+                            $error->getMessage()
+                        ));
+                        $_SESSION['_flash'] = 'Đã cập nhật trạng thái đơn hàng. Gửi hóa đơn thất bại: '
+                            . $error->getMessage()
+                            . ' Hãy sửa cấu hình SMTP rồi chọn gửi lại hóa đơn.';
+                    }
                 }
             }
         } catch (OrderException $error) {
             $_SESSION['_flash'] = $error->getMessage();
+        }
+        $this->redirect('/admin/don-hang');
+    }
+
+    public function resendPurchaseInvoice(array $params): void
+    {
+        $this->requireAdmin();
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            echo 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.';
+            return;
+        }
+
+        $orderId = (int) ($params['id'] ?? 0);
+        $order = (new CustomerOrder())->findById($orderId);
+        if ($order === null || $order['status'] !== 'purchased') {
+            $_SESSION['_flash'] = 'Chỉ có thể gửi hóa đơn cho đơn hàng đã mua xe.';
+            $this->redirect('/admin/don-hang');
+            return;
+        }
+
+        try {
+            (new \App\Services\EmailService())->sendPurchaseInvoice($order);
+            $_SESSION['_flash'] = 'Đã gửi lại hóa đơn tới ' . $order['email'] . '.';
+        } catch (\Throwable $error) {
+            error_log(sprintf(
+                'Purchase invoice resend failed for order #%d: %s',
+                $orderId,
+                $error->getMessage()
+            ));
+            $_SESSION['_flash'] = 'Gửi hóa đơn thất bại: '
+                . $error->getMessage()
+                . ' Hãy sửa cấu hình SMTP rồi chọn gửi lại hóa đơn.';
         }
         $this->redirect('/admin/don-hang');
     }

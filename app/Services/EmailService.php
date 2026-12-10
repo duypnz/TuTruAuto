@@ -37,6 +37,130 @@ final class EmailService
         );
     }
 
+    public function sendPurchaseInvoice(array $order): void
+    {
+        $email = trim((string) ($order['email'] ?? ''));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Đơn hàng không có email khách hàng hợp lệ.');
+        }
+
+        $orderId = (int) ($order['id'] ?? 0);
+        $customerName = trim((string) ($order['customer_name'] ?? ''));
+        $items = $order['items'] ?? [];
+        if (
+            $orderId < 1
+            || $customerName === ''
+            || ($order['status'] ?? '') !== 'purchased'
+            || !is_array($items)
+            || $items === []
+        ) {
+            throw new RuntimeException('Thiếu thông tin cần thiết để tạo hóa đơn mua xe.');
+        }
+
+        $escape = static fn (string $value): string => htmlspecialchars(
+            $value,
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+        $formatAmount = static fn (mixed $amount): string => number_format((float) $amount, 0, ',', '.') . ' ₫';
+        $rows = [];
+        $plainRows = [];
+        foreach ($items as $item) {
+            $name = trim((string) ($item['name'] ?? ''));
+            $quantity = (int) ($item['quantity'] ?? 0);
+            $unitPrice = (float) ($item['unit_price'] ?? -1);
+            if ($name === '' || $quantity < 1 || $unitPrice < 0) {
+                throw new RuntimeException('Thông tin xe trong đơn hàng không hợp lệ để tạo hóa đơn.');
+            }
+
+            $options = is_array($item['options'] ?? null) ? $item['options'] : [];
+            $optionLabels = [];
+            foreach ($options as $option) {
+                if (is_scalar($option) && trim((string) $option) !== '') {
+                    $optionLabels[] = trim((string) $option);
+                }
+            }
+            $optionText = implode(' · ', $optionLabels);
+            $rows[] = '<tr>'
+                . '<td style="padding:12px;border-bottom:1px solid #e5e7eb">'
+                . '<strong>' . $escape($name) . '</strong>'
+                . ($optionText !== '' ? '<br><small style="color:#6b7280">' . $escape($optionText) . '</small>' : '')
+                . '</td>'
+                . '<td style="padding:12px;text-align:center;border-bottom:1px solid #e5e7eb">' . $quantity . '</td>'
+                . '<td style="padding:12px;text-align:right;border-bottom:1px solid #e5e7eb">' . $escape($formatAmount($unitPrice)) . '</td>'
+                . '<td style="padding:12px;text-align:right;border-bottom:1px solid #e5e7eb">'
+                . $escape($formatAmount($unitPrice * $quantity)) . '</td></tr>';
+            $plainRows[] = sprintf(
+                '- %s x %d: %s',
+                $name,
+                $quantity,
+                $formatAmount($unitPrice * $quantity)
+            );
+        }
+
+        $invoiceNumber = 'TTA-HD-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT);
+        $invoiceDate = (new \DateTimeImmutable())->format('d/m/Y H:i');
+        $subtotal = $formatAmount($order['subtotal'] ?? 0);
+        $discount = $formatAmount($order['discount_total'] ?? 0);
+        $total = $formatAmount($order['total'] ?? 0);
+        $deposit = !empty($order['payment_verified_at'])
+            ? $formatAmount($order['deposit_amount'] ?? 0)
+            : null;
+        $paymentReference = trim((string) ($order['payment_reference'] ?? ''));
+        $depositDetails = $deposit !== null
+            ? '<tr><td style="padding:6px 12px;color:#4b5563">Tiền cọc đã xác nhận</td><td style="padding:6px 12px;text-align:right">' . $escape($deposit) . '</td></tr>'
+            : '';
+        $paymentDetails = $deposit !== null
+            ? "\nTiền cọc đã xác nhận: " . $deposit
+                . ($paymentReference !== '' ? "\nTham chiếu giao dịch: " . $paymentReference : '')
+            : '';
+        $html = '<!doctype html><html lang="vi"><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Arial,sans-serif;color:#1f2937">'
+            . '<div style="max-width:760px;margin:0 auto;padding:32px;background:#fff">'
+            . '<h1 style="margin:0 0 8px;color:#111827">Hóa đơn mua xe</h1>'
+            . '<p style="margin:0 0 24px;color:#6b7280">Tu Tru Auto · Mã hóa đơn: ' . $escape($invoiceNumber) . '</p>'
+            . '<table style="width:100%;margin-bottom:20px;border-collapse:collapse"><tr><td><strong>Khách hàng</strong></td><td>' . $escape($customerName) . '</td></tr>'
+            . '<tr><td><strong>Mã đơn hàng</strong></td><td>#' . $orderId . '</td></tr>'
+            . '<tr><td><strong>Số điện thoại</strong></td><td>' . $escape((string) ($order['phone'] ?? '')) . '</td></tr>'
+            . '<tr><td><strong>Ngày lập</strong></td><td>' . $escape($invoiceDate) . '</td></tr>'
+            . '<tr><td><strong>Trạng thái</strong></td><td>Đã mua xe</td></tr></table>'
+            . '<table style="width:100%;border-collapse:collapse"><thead><tr style="background:#f9fafb;text-align:left">'
+            . '<th style="padding:12px">Sản phẩm</th><th style="padding:12px;text-align:center">SL</th>'
+            . '<th style="padding:12px;text-align:right">Đơn giá</th><th style="padding:12px;text-align:right">Thành tiền</th>'
+            . '</tr></thead><tbody>' . implode('', $rows) . '</tbody></table>'
+            . '<table style="width:100%;margin-top:16px;border-collapse:collapse">'
+            . '<tr><td style="padding:6px 12px;color:#4b5563">Tạm tính</td><td style="padding:6px 12px;text-align:right">' . $escape($subtotal) . '</td></tr>'
+            . '<tr><td style="padding:6px 12px;color:#4b5563">Ưu đãi</td><td style="padding:6px 12px;text-align:right">-' . $escape($discount) . '</td></tr>'
+            . $depositDetails
+            . '<tr><td style="padding:12px;border-top:1px solid #d1d5db"><strong>Tổng giá trị đơn hàng</strong></td>'
+            . '<td style="padding:12px;text-align:right;border-top:1px solid #d1d5db"><strong>' . $escape($total) . '</strong></td></tr></table>'
+            . ($paymentReference !== '' ? '<p><strong>Tham chiếu giao dịch:</strong> ' . $escape($paymentReference) . '</p>' : '')
+            . '<p style="margin-top:28px;color:#6b7280">Cảm ơn Quý khách đã mua xe tại Tu Tru Auto.</p>'
+            . '<p style="font-size:12px;color:#9ca3af">Bản hóa đơn này do website tạo để tham khảo, không thay thế hóa đơn giá trị gia tăng.</p>'
+            . '</div></body></html>';
+        $plainText = 'HÓA ĐƠN MUA XE - TU TRU AUTO'
+            . "\nMã hóa đơn: " . $invoiceNumber
+            . "\nMã đơn hàng: #" . $orderId
+            . "\nNgày lập: " . $invoiceDate
+            . "\nKhách hàng: " . $customerName
+            . "\n\nChi tiết xe:\n" . implode("\n", $plainRows)
+            . "\n\nTạm tính: " . $subtotal
+            . "\nƯu đãi: -" . $discount
+            . $paymentDetails
+            . "\nTổng giá trị đơn hàng: " . $total
+            . "\n\nBản hóa đơn này do website tạo để tham khảo, không thay thế hóa đơn giá trị gia tăng.";
+
+        $mail = $this->createMailer($email, $customerName);
+        $senderEmail = trim($this->config['SMTP_USERNAME'] ?? '');
+        if (strcasecmp($email, $senderEmail) !== 0) {
+            $mail->addBCC($senderEmail);
+        }
+        $mail->isHTML(true);
+        $mail->Subject = 'Tu Tru Auto - Hóa đơn mua xe ' . $invoiceNumber;
+        $mail->Body = $html;
+        $mail->AltBody = $plainText;
+        $mail->send();
+    }
+
     public function sendInventoryStatusUpdate(array $order, string $inventoryStatus): void
     {
         $message = match ($inventoryStatus) {

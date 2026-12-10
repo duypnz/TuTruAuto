@@ -55,6 +55,9 @@ ob_start();
                     <?php if (!empty($order['message'])): ?><p class="order-message"><?= e($order['message']) ?></p><?php endif; ?>
                     <div class="order-actions">
                         <a class="button button-outline order-detail-link" href="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'])) ?>">Xem chi tiết đơn ↗</a>
+                        <?php if ($order['status'] === 'purchased'): ?>
+                            <a class="button button-dark" href="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'] . '/hoa-don')) ?>">Xem hóa đơn</a>
+                        <?php endif; ?>
                         <?php if (in_array($order['status'], $cancellableStatuses, true)): ?>
                             <form method="post" action="<?= e(url('/tai-khoan/don-hang/' . (int) $order['id'] . '/huy')) ?>"
                                 onsubmit="return confirm('Bạn có chắc muốn hủy đơn này? Nếu đã đặt cọc, showroom sẽ liên hệ về việc hoàn tiền.');">
