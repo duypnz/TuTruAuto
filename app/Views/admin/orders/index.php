@@ -5,6 +5,7 @@ use App\Core\Csrf;
 $title = $title ?? 'Quản lý đơn đặt cọc';
 $orders = $orders ?? [];
 $flash = $flash ?? null;
+$flashIsEmailError = is_string($flash) && str_contains($flash, 'Gửi hóa đơn thất bại:');
 $error = $error ?? null;
 $filters = $filters ?? ['keyword' => '', 'status' => '', 'from' => '', 'to' => ''];
 $histories = $histories ?? [];
@@ -27,7 +28,7 @@ ob_start();
 ?>
 <section class="admin-page"><div class="container">
     <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1>Quản lý đơn đặt cọc</h1><p>Tìm kiếm yêu cầu, xác nhận tiền cọc và hẹn thời gian nhận xe.</p></div><span class="admin-badge"><?= count($orders) ?> kết quả</span></div>
-    <?php if (is_string($flash) && $flash !== ''): ?><div class="profile-success" role="status"><?= e($flash) ?></div><?php endif; ?>
+    <?php if (is_string($flash) && $flash !== ''): ?><div class="<?= $flashIsEmailError ? 'auth-alert' : 'profile-success' ?>" role="<?= $flashIsEmailError ? 'alert' : 'status' ?>"><?= e($flash) ?></div><?php endif; ?>
     <?php if (is_string($error) && $error !== ''): ?><div class="auth-alert" role="alert"><?= e($error) ?></div><?php endif; ?>
     <div class="admin-panel order-search-panel">
         <div class="order-search-heading"><div><h2>Tìm kiếm đơn hàng</h2><p>Tên, số điện thoại, email, mã đơn hoặc tên xe.</p></div><a class="button button-outline" href="<?= e(url('/admin')) ?>">← Dashboard</a></div>
@@ -110,6 +111,12 @@ ob_start();
                                 </div>
                             <?php endforeach; ?>
                         </div>
+                    <?php endif; ?>
+                    <?php if ($order['status'] === 'purchased'): ?>
+                        <form method="post" action="<?= e(url('/admin/don-hang/' . $orderId . '/gui-hoa-don')) ?>" class="order-status-form">
+                            <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
+                            <button class="button button-outline" type="submit">Gửi lại hóa đơn cho khách</button>
+                        </form>
                     <?php endif; ?>
                     <?php if (!$terminal): ?>
                         <form method="post" action="<?= e(url('/admin/don-hang/' . $orderId . '/cap-nhat')) ?>" class="order-status-form">

@@ -56,7 +56,7 @@ final class EmailTestController extends Controller
             $_SESSION['_email_test_success'] = true;
         } catch (Throwable $error) {
             error_log('Email SMTP test failed: ' . $error->getMessage());
-            $_SESSION['_email_test_message'] = 'Gửi email kiểm thử thất bại. Hãy kiểm tra cấu hình SMTP và log lỗi PHP.';
+            $_SESSION['_email_test_message'] = 'Gửi email kiểm thử thất bại: ' . $error->getMessage();
             $_SESSION['_email_test_success'] = false;
         }
 

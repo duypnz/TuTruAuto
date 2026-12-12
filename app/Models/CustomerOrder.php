@@ -104,6 +104,13 @@ final class CustomerOrder
         return $orders[0] ?? null;
     }
 
+    public function findById(int $orderId): ?array
+    {
+        $orders = $this->findOrders('WHERE o.id = :order_id', ['order_id' => $orderId]);
+
+        return $orders[0] ?? null;
+    }
+
     public function allForAdmin(): array
     {
         return $this->searchForAdmin([]);
@@ -308,6 +315,7 @@ final class CustomerOrder
                     'refunded_at' => $row['refunded_at'] ?? null,
                     'refunded_by' => $row['refunded_by'] ?? null,
                     'created_at' => $row['created_at'],
+                    'updated_at' => $row['updated_at'],
                     'items' => [],
                 ];
             }
