@@ -55,4 +55,12 @@ final class CatalogOption
 
         return $stmt->rowCount() > 0;
     }
+
+    public function delete(int $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM car_catalog_options WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
 }

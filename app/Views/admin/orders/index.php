@@ -27,7 +27,7 @@ $typeLabels = ['purchase' => 'Đơn mua lịch sử', 'deposit' => 'Đặt cọc
 ob_start();
 ?>
 <section class="admin-page"><div class="container">
-    <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1>Quản lý đơn đặt cọc</h1><p>Tìm kiếm yêu cầu, xác nhận tiền cọc và hẹn thời gian nhận xe.</p></div><span class="admin-badge"><?= count($orders) ?> kết quả</span></div>
+    <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1>Quản lý đơn xe</h1><p>Tìm kiếm yêu cầu, xác nhận khoản thanh toán trước và hẹn thời gian nhận xe.</p></div><span class="admin-badge"><?= count($orders) ?> kết quả</span></div>
     <?php if (is_string($flash) && $flash !== ''): ?><div class="<?= $flashIsEmailError ? 'auth-alert' : 'profile-success' ?>" role="<?= $flashIsEmailError ? 'alert' : 'status' ?>"><?= e($flash) ?></div><?php endif; ?>
     <?php if (is_string($error) && $error !== ''): ?><div class="auth-alert" role="alert"><?= e($error) ?></div><?php endif; ?>
     <div class="admin-panel order-search-panel">
@@ -64,6 +64,16 @@ ob_start();
                 }
                 $remainingRefundAmount = max(0, $depositAmount - (int) ($order['refund_amount'] ?? 0));
                 $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+                $paymentReportedAt = trim((string) ($paymentInfo['customer_payment_reported_at'] ?? ''));
+                $financingRequest = is_array($paymentInfo['financing_request'] ?? null) ? $paymentInfo['financing_request'] : null;
+                $isFinancingOrder = $financingRequest !== null && !empty($financingRequest['requested']);
+                $orderStatusLabel = $paymentReportedAt !== '' && $order['status'] === 'deposit_pending'
+                    ? 'Khách đã báo thanh toán · chờ đối soát'
+                    : ($isFinancingOrder && $order['status'] === 'deposit_pending'
+                    ? 'Chờ xác nhận khoản trả trước'
+                    : ($isFinancingOrder && $order['status'] === 'deposit_paid'
+                        ? 'Đã xác nhận khoản trả trước'
+                        : ($statusLabels[$order['status']] ?? $order['status'])));
                 $inventoryStatus = (string) ($paymentInfo['inventory_status'] ?? 'unverified');
                 $leadTimeDays = max(1, (int) ($paymentInfo['lead_time_days'] ?? 21));
                 $inventoryLabels = [
@@ -73,8 +83,8 @@ ob_start();
                 ];
                 ?>
                 <article class="customer-order admin-order">
-                    <header><div><strong>Đơn #<?= e($orderId) ?></strong><span><?= e($typeLabels[$order['order_type']] ?? $order['order_type']) ?></span></div>
-                        <span class="order-status status-<?= e($order['status']) ?>"><?= e($statusLabels[$order['status']] ?? $order['status']) ?></span>
+                    <header><div><strong>Đơn #<?= e($orderId) ?></strong><span><?= $isFinancingOrder ? 'Yêu cầu mua trả góp' : e($typeLabels[$order['order_type']] ?? $order['order_type']) ?></span></div>
+                        <div class="admin-order-header-actions"><span class="order-status status-<?= e($order['status']) ?>"><?= e($orderStatusLabel) ?></span><a class="button button-outline admin-order-detail-button" href="<?= e(url('/admin/don-hang/' . $orderId)) ?>">Chi tiết <span aria-hidden="true">→</span></a></div>
                     </header>
                     <div class="admin-order-customer"><strong><?= e($order['customer_name']) ?></strong> · <a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $order['phone'])) ?>"><?= e($order['phone']) ?></a>
                         <?php if ($order['email']): ?><span> · <?= e($order['email']) ?></span><?php else: ?><span> · Khách chưa đăng nhập</span><?php endif; ?>
@@ -91,14 +101,23 @@ ob_start();
                     <footer><span>Tổng <strong><?= money($order['total']) ?></strong></span><?php if ((int) $order['discount_total'] > 0): ?><small>Giảm <?= money($order['discount_total']) ?><?= $order['voucher_code'] ? ' · ' . e($order['voucher_code']) : '' ?></small><?php endif; ?></footer>
                     <div class="admin-order-details">
                         <div><span>Tổng giá trị xe</span><strong><?= money($order['total']) ?></strong></div>
-                        <div><span>Tiền cọc (10%)</span><strong><?= money($depositAmount) ?></strong></div>
+                        <div><span><?= $isFinancingOrder ? 'Khoản trả trước cần thanh toán ngay' : 'Tiền cọc (10%)' ?></span><strong><?= money($depositAmount) ?></strong></div>
                         <div><span>Lịch nhận xe</span><strong><?= !empty($order['delivery_at']) ? e(date('d/m/Y H:i', strtotime($order['delivery_at']))) : 'Chưa hẹn' ?></strong></div>
-                        <div><span>Đối soát tiền cọc</span><strong><?= !empty($order['payment_verified_at']) ? 'Đã xác nhận · ' . e(date('d/m/Y H:i', strtotime($order['payment_verified_at']))) : 'Chưa xác nhận' ?></strong></div>
+                        <div><span><?= $isFinancingOrder ? 'Đối soát khoản trả trước' : 'Đối soát tiền cọc' ?></span><strong><?= !empty($order['payment_verified_at']) ? 'Đã xác nhận · ' . e(date('d/m/Y H:i', strtotime($order['payment_verified_at']))) : ($paymentReportedAt !== '' ? 'Khách báo đã thanh toán lúc ' . e(date('d/m/Y H:i', strtotime($paymentReportedAt))) : 'Chưa xác nhận') ?></strong></div>
                         <div><span>Tham chiếu giao dịch</span><strong><?= !empty($order['payment_reference']) ? e($order['payment_reference']) : '—' ?></strong></div>
                         <div><span>Ghi chú đối soát</span><strong><?= !empty($order['payment_note']) ? e($order['payment_note']) : '—' ?></strong></div>
                         <div><span>Tình trạng tồn kho</span><strong><?= e($inventoryLabels[$inventoryStatus] ?? $inventoryLabels['unverified']) ?></strong></div>
+                        <?php if ($financingRequest): ?>
+                            <div class="financing-admin-summary"><span>Đăng ký mua trả góp</span><strong>Khách cần tư vấn hồ sơ vay</strong></div>
+                            <div><span>Khoản trả trước (đã gồm cọc)</span><strong><?= money($financingRequest['down_payment'] ?? 0) ?></strong></div>
+                            <div><span>Phần cọc trong khoản trả trước</span><strong><?= money($financingRequest['deposit_amount'] ?? $depositAmount) ?></strong></div>
+                            <div><span>Trả thêm ngay ngoài tiền cọc</span><strong><?= money($financingRequest['down_payment_after_deposit'] ?? 0) ?></strong></div>
+                            <div><span>Khoản vay dự kiến</span><strong><?= money($financingRequest['loan_principal'] ?? 0) ?></strong></div>
+                            <div><span>Thời hạn và lãi suất tham khảo</span><strong><?= (int) ($financingRequest['term_months'] ?? 0) ?> tháng · <?= e($financingRequest['annual_rate_min'] ?? 0) ?>–<?= e($financingRequest['annual_rate_max'] ?? 0) ?>%/năm</strong></div>
+                            <div><span>Trả hàng tháng dự kiến</span><strong><?= money($financingRequest['monthly_payment_min'] ?? 0) ?>–<?= money($financingRequest['monthly_payment_max'] ?? 0) ?></strong></div>
+                        <?php endif; ?>
                         <?php if (!empty($order['cancel_reason'])): ?><div><span>Lý do hủy</span><strong><?= e($order['cancel_reason']) ?></strong></div><?php endif; ?>
-                        <?php if (!empty($order['refund_amount'])): ?><div><span>Đã hoàn cọc</span><strong><?= money($order['refund_amount']) ?> · <?= $order['refund_method'] === 'bank' ? 'Chuyển khoản' : 'Tiền mặt' ?></strong></div><?php endif; ?>
+                        <?php if (!empty($order['refund_amount'])): ?><div><span><?= $isFinancingOrder ? 'Đã hoàn khoản trả trước' : 'Đã hoàn cọc' ?></span><strong><?= money($order['refund_amount']) ?> · <?= $order['refund_method'] === 'bank' ? 'Chuyển khoản' : 'Tiền mặt' ?></strong></div><?php endif; ?>
                     </div>
                     <?php if ($orderHistory): ?>
                         <div class="order-history">
@@ -145,7 +164,7 @@ ob_start();
                             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
                             <label>Tham chiếu giao dịch<input name="payment_reference" maxlength="120" value="<?= e($order['payment_reference'] ?? '') ?>" placeholder="Mã giao dịch/nội dung chuyển khoản"></label>
                             <label class="order-action-note">Ghi chú đối soát<textarea name="payment_note" maxlength="500" rows="2" placeholder="Ghi chú luồng tiền, người nộp..."><?= e($order['payment_note'] ?? '') ?></textarea></label>
-                            <label class="voucher-active-check"><input type="checkbox" name="verified" value="1" <?= $order['status'] === 'deposit_paid' ? 'checked' : '' ?>> Đã nhận tiền cọc</label>
+                            <label class="voucher-active-check"><input type="checkbox" name="verified" value="1" <?= $order['status'] === 'deposit_paid' ? 'checked' : '' ?>> <?= $isFinancingOrder ? 'Đã nhận toàn bộ khoản trả trước' : 'Đã nhận tiền cọc' ?></label>
                             <button class="button button-outline" type="submit">Lưu đối soát</button>
                         </form>
                     <?php endif; ?>
@@ -162,7 +181,7 @@ ob_start();
                             <label>Số tiền hoàn<input name="refund_amount" type="number" min="<?= $customerInitiatedCancellation ? $remainingRefundAmount : 1 ?>" max="<?= $remainingRefundAmount ?>" step="1" required value="<?= $remainingRefundAmount ?>" <?= $customerInitiatedCancellation ? 'readonly' : '' ?>></label>
                             <label>Phương thức<select name="refund_method"><option value="bank" <?= ($order['refund_method'] ?? 'bank') === 'bank' ? 'selected' : '' ?>>Chuyển khoản</option><option value="cash" <?= ($order['refund_method'] ?? '') === 'cash' ? 'selected' : '' ?>>Tiền mặt</option></select></label>
                             <label class="order-action-note">Ghi chú hoàn tiền<input name="refund_note" maxlength="500" placeholder="Số tài khoản, ngày chuyển..."></label>
-                            <button class="button button-outline" type="submit">Ghi nhận hoàn cọc</button>
+                            <button class="button button-outline" type="submit">Ghi nhận hoàn <?= $isFinancingOrder ? 'trả trước' : 'cọc' ?></button>
                         </form>
                     <?php endif; ?>
                 </article>

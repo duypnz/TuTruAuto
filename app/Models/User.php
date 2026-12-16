@@ -94,6 +94,14 @@ final class User
         return $stmt->rowCount() > 0;
     }
 
+    public function deleteManaged(int $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM users WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function countAll(): int
     {
         return (int) $this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
@@ -110,5 +118,23 @@ final class User
     {
         $stmt = $this->db->prepare('UPDATE users SET name = :name, phone = :phone, address = :address WHERE id = :id');
         $stmt->execute(['name' => $name, 'phone' => $phone !== '' ? $phone : null, 'address' => $address !== '' ? $address : null, 'id' => $id]);
+    }
+
+    public function changePassword(int $id, string $currentPassword, string $newPassword): bool
+    {
+        $stmt = $this->db->prepare('SELECT password FROM users WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $id]);
+        $passwordHash = $stmt->fetchColumn();
+        if (!is_string($passwordHash) || !password_verify($currentPassword, $passwordHash)) {
+            return false;
+        }
+
+        $update = $this->db->prepare('UPDATE users SET password = :password WHERE id = :id');
+        $update->execute([
+            'password' => password_hash($newPassword, PASSWORD_DEFAULT),
+            'id' => $id,
+        ]);
+
+        return $update->rowCount() > 0;
     }
 }

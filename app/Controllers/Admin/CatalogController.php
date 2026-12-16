@@ -47,6 +47,20 @@ final class CatalogController extends Controller
         $this->redirect('/admin/danh-muc');
     }
 
+    public function delete(array $params): void
+    {
+        $this->requireAdmin();
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            echo 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.';
+            return;
+        }
+
+        $deleted = (new CatalogOption())->delete((int) ($params['id'] ?? 0));
+        $_SESSION['_flash'] = $deleted ? 'Đã xóa lựa chọn danh mục.' : 'Không tìm thấy lựa chọn cần xóa.';
+        $this->redirect('/admin/danh-muc');
+    }
+
     private function takeFlash(): ?string
     {
         $message = $_SESSION['_flash'] ?? null;

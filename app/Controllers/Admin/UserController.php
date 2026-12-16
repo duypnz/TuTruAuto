@@ -111,6 +111,36 @@ final class UserController extends Controller
         $this->redirect('/admin/tai-khoan');
     }
 
+    public function delete(array $params): void
+    {
+        $this->requireAdmin();
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            echo 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.';
+            return;
+        }
+
+        $id = (int) ($params['id'] ?? 0);
+        $users = new User();
+        $target = $users->findAccountForAdmin($id);
+        if (!$target) {
+            $_SESSION['_flash'] = 'Tài khoản không tồn tại hoặc đã được xóa.';
+            $this->redirect('/admin/tai-khoan');
+        }
+        if ($id === (int) $_SESSION['user']['id']) {
+            $_SESSION['_flash'] = 'Không thể xóa tài khoản đang đăng nhập.';
+            $this->redirect('/admin/tai-khoan');
+        }
+        if ($target['role'] === 'admin' && $target['status'] === 'active' && $users->activeAdminCount() <= 1) {
+            $_SESSION['_flash'] = 'Không thể xóa quản trị viên đang hoạt động cuối cùng.';
+            $this->redirect('/admin/tai-khoan');
+        }
+
+        $users->deleteManaged($id);
+        $_SESSION['_flash'] = 'Đã xóa tài khoản. Đơn hàng và lịch sử liên quan vẫn được lưu.';
+        $this->redirect('/admin/tai-khoan');
+    }
+
     private function takeFlash(): ?string
     {
         $message = $_SESSION['_flash'] ?? null;

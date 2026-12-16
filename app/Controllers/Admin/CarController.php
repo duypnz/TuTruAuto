@@ -327,6 +327,55 @@ final class CarController extends Controller
                     }
                 }
             }
+
+            $colorImages = [];
+            $colorImageLines = preg_split('/\r\n|\r|\n/', trim((string) ($post['color_images'] ?? ''))) ?: [];
+            foreach ($colorImageLines as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                $parts = explode('|', $line, 2);
+                $colorName = trim($parts[0] ?? '');
+                $imageUrl = trim($parts[1] ?? '');
+                $isHttpsImage = filter_var($imageUrl, FILTER_VALIDATE_URL)
+                    && preg_match('#^https://#i', $imageUrl);
+                $isLocalImage = preg_match('#^uploads/cars/[a-zA-Z0-9._-]+$#', $imageUrl);
+                if (
+                    $colorName === '' || mb_strlen($colorName) > 60
+                    || mb_strlen($imageUrl) > 500
+                    || (!$isHttpsImage && !$isLocalImage)
+                    || isset($colorImages[$colorName])
+                ) {
+                    $errors['color_images'] = 'Mỗi dòng cần có tên màu duy nhất và URL ảnh HTTPS hoặc uploads/cars/tên-tệp.';
+                    break;
+                }
+                $colorImages[$colorName] = $imageUrl;
+            }
+
+            $details['colors'] = is_array($details['colors'] ?? null) ? $details['colors'] : [];
+            unset($details['colors']['image_map']);
+            $exteriorColors = is_array($details['colors']['exterior'] ?? null) ? $details['colors']['exterior'] : [];
+            $mergedColors = [];
+            foreach ($exteriorColors as $color) {
+                $colorName = is_array($color) ? trim((string) ($color['name'] ?? '')) : trim((string) $color);
+                if ($colorName === '') {
+                    continue;
+                }
+                if (isset($colorImages[$colorName])) {
+                    $mergedColors[] = ['name' => $colorName, 'image_url' => $colorImages[$colorName]];
+                    unset($colorImages[$colorName]);
+                } elseif (is_array($color)) {
+                    unset($color['image_url'], $color['image']);
+                    $mergedColors[] = $color;
+                } else {
+                    $mergedColors[] = $colorName;
+                }
+            }
+            foreach ($colorImages as $colorName => $imageUrl) {
+                $mergedColors[] = ['name' => $colorName, 'image_url' => $imageUrl];
+            }
+            $details['colors']['exterior'] = $mergedColors;
+            $detailsJson = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }
         $data['details_json'] = $detailsJson;
 

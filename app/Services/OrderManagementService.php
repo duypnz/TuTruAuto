@@ -127,6 +127,8 @@ final class OrderManagementService
         $this->transaction->run(function () use ($orderId, $reference, $note, $verified, $actorId, $actorName): void {
             $order = $this->findOrder($orderId);
             $current = (string) $order['status'];
+            $paymentInfo = json_decode((string) ($order['payment_info_json'] ?? ''), true);
+            $financingRequest = is_array($paymentInfo['financing_request'] ?? null) && !empty($paymentInfo['financing_request']['requested']);
             if (in_array($current, ['purchased', 'refunded'], true)) {
                 throw new OrderException('Không thể đổi đối soát thanh toán khi đơn đã hoàn tất hoặc đã hoàn cọc.');
             }
@@ -145,9 +147,10 @@ final class OrderManagementService
                 'payment_verified_at' => $verified ? $now : null,
                 'payment_verified_by' => $verified ? $actorId : null,
             ]);
+            $paymentName = $financingRequest ? 'khoản trả trước' : 'tiền cọc';
             $historyNote = $verified
-                ? 'Xác nhận đã nhận tiền cọc' . ($reference !== '' ? ' · tham chiếu ' . $reference : '') . '.'
-                : 'Hủy xác nhận tiền cọc, chuyển đơn về trạng thái chờ cọc.';
+                ? 'Xác nhận đã nhận ' . $paymentName . ($reference !== '' ? ' · tham chiếu ' . $reference : '') . '.'
+                : 'Hủy xác nhận ' . $paymentName . ', chuyển đơn về trạng thái chờ thanh toán.';
             if ($note !== '') {
                 $historyNote .= ' Ghi chú: ' . $note;
             }
@@ -178,6 +181,8 @@ final class OrderManagementService
         $this->transaction->run(function () use ($orderId, $reason, $actorId, $actorName, $customerInitiated): void {
             $order = $this->findOrder($orderId);
             $current = (string) $order['status'];
+            $paymentInfo = json_decode((string) ($order['payment_info_json'] ?? ''), true);
+            $financingRequest = is_array($paymentInfo['financing_request'] ?? null) && !empty($paymentInfo['financing_request']['requested']);
             $this->assertTransition($current, 'cancelled');
 
             $this->orders->applyManagementChanges($orderId, [
@@ -187,7 +192,9 @@ final class OrderManagementService
             ]);
             $historyNote = 'Hủy đơn: ' . $reason;
             if ($current === 'deposit_paid') {
-                $historyNote .= '. Cần hoàn tiền cọc cho khách hàng.';
+                $historyNote .= $financingRequest
+                    ? '. Cần đối soát và hoàn khoản trả trước đã nhận cho khách hàng.'
+                    : '. Cần hoàn tiền cọc cho khách hàng.';
             }
             $this->history->record(
                 $orderId,
@@ -214,7 +221,7 @@ final class OrderManagementService
         ?string $actorName
     ): void {
         if ($amount <= 0) {
-            throw new OrderException('Số tiền hoàn cọc phải lớn hơn 0.');
+            throw new OrderException('Số tiền hoàn phải lớn hơn 0.');
         }
         if (!in_array($method, ['bank', 'cash'], true)) {
             throw new OrderException('Phương thức hoàn tiền không hợp lệ.');
@@ -245,10 +252,10 @@ final class OrderManagementService
                 $customerInitiatedCancellation
                 && $amount !== $depositAmount - $alreadyRefunded
             ) {
-                throw new OrderException('Đơn khách hàng tự hủy phải được hoàn đủ số tiền đặt cọc còn lại.');
+                throw new OrderException('Đơn khách hàng tự hủy phải được hoàn đủ khoản thanh toán trước còn lại.');
             }
             if ($depositAmount > 0 && $amount > $depositAmount - $alreadyRefunded) {
-                throw new OrderException('Số tiền hoàn không được vượt quá tiền cọc chưa hoàn.');
+                throw new OrderException('Số tiền hoàn không được vượt quá khoản thanh toán trước chưa hoàn.');
             }
 
             $note = trim($note);
@@ -262,7 +269,7 @@ final class OrderManagementService
                 'refunded_at' => $now,
                 'refunded_by' => $actorId,
             ]);
-            $historyNote = 'Hoàn cọc '
+            $historyNote = 'Hoàn khoản thanh toán trước '
                 . number_format($amount, 0, ',', '.') . ' ₫ bằng '
                 . ($method === 'bank' ? 'chuyển khoản' : 'tiền mặt') . '.';
             if ($note !== '') {

@@ -8,11 +8,11 @@ Website giới thiệu và bán xe ô tô bằng PHP 8.1+, PDO, MySQL/MariaDB v�
 2. Mở phpMyAdmin, nhập `database/schema.sql`, sau đó nhập `database/seed.sql`.
 
 3. Chạy `composer install` trong thư mục dự án để cài thư viện gửi email.
-4. Chạy các migration cần thiết trong `database/migrations/` trên cơ sở dữ liệu `tu_tru_auto`, gồm `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql` và `012_order_email.sql`.
+4. Chạy các migration cần thiết trong `database/migrations/` trên cơ sở dữ liệu `tu_tru_auto`, gồm `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql`, `012_order_email.sql` và `013_car_color_images.sql`.
 5. Sao chép `.env.example` thành `.env` và cập nhật thông tin MySQL nếu khác cấu hình mặc định.
 6. Mở `http://localhost/Tu-Tru-Auto/`.
 
-3. Chạy các migration cần thiết trong `database/migrations/` trên cơ sở dữ liệu `tu_tru_auto`, gồm `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql` và `012_order_email.sql`.
+3. Chạy các migration cần thiết trong `database/migrations/` trên cơ sở dữ liệu `tu_tru_auto`, gồm `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql`, `012_order_email.sql` và `013_car_color_images.sql`.
 4. Sao chép `.env.example` thành `.env` và cập nhật thông tin MySQL nếu khác cấu hình mặc định.
 5. Mở `http://localhost/Tu-Tru-Auto/`.
 
@@ -33,7 +33,7 @@ Trang chủ, danh sách xe, lọc/tìm kiếm, banner và trang chi tiết dùng
 
 ### Cập nhật cơ sở dữ liệu hiện có
 
-Nếu website đã được cài đặt trước đó, chọn cơ sở dữ liệu `tu_tru_auto` trong phpMyAdmin và chạy lần lượt các migration `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql` và `012_order_email.sql`. Migration 007 thêm số xe hiện có tại cửa hàng (để trống nếu chưa kiểm kê) và thời gian dự kiến nhận xe khi hết hàng. Migration 008 mở rộng nội dung chi tiết và ghi rõ các trang bị cần xác nhận theo phiên bản thực tế. Migration 009 bổ sung tên voucher, trần giảm giá, giới hạn lượt dùng, phạm vi áp dụng và bảng lịch sử `voucher_usages`. Migration 010 thêm thông tin đối soát/hủy/hoàn cọc, trạng thái `refunded` và bảng lịch sử `customer_order_status_history`; migration 011 tạo các bảng lưu cuộc trò chuyện hỗ trợ và tin nhắn; migration 012 bổ sung email liên hệ cho đơn hàng.
+Nếu website đã được cài đặt trước đó, chọn cơ sở dữ liệu `tu_tru_auto` trong phpMyAdmin và chạy lần lượt các migration `002_car_details_and_sales.sql`, `003_customer_orders.sql`, `004_order_delivery_details.sql`, `005_admin_contacts_payment_catalog.sql`, `006_new_cars_and_gallery.sql`, `007_car_inventory.sql`, `008_expand_new_car_details.sql`, `009_add_apollo_and_lamborghini.sql`, `009_voucher_management.sql`, `010_order_refund_and_history.sql`, `010_model_specific_car_images.sql`, `011_support_chat.sql`, `012_order_email.sql` và `013_car_color_images.sql`. Migration 007 thêm số xe hiện có tại cửa hàng (để trống nếu chưa kiểm kê) và thời gian dự kiến nhận xe khi hết hàng. Migration 008 mở rộng nội dung chi tiết và ghi rõ các trang bị cần xác nhận theo phiên bản thực tế. Migration 009 bổ sung tên voucher, trần giảm giá, giới hạn lượt dùng, phạm vi áp dụng và bảng lịch sử `voucher_usages`. Migration 010 thêm thông tin đối soát/hủy/hoàn cọc, trạng thái `refunded` và bảng lịch sử `customer_order_status_history`; migration 011 tạo các bảng lưu cuộc trò chuyện hỗ trợ và tin nhắn; migration 012 bổ sung email liên hệ cho đơn hàng; migration 013 thêm ảnh ngoại thất màu đen cho một số xe mẫu.
 
 Danh sách **Mua xe** hiển thị tối đa 9 xe mỗi trang. Bộ lọc và thứ tự sắp xếp được giữ lại khi chuyển trang.
 
@@ -51,7 +51,7 @@ Quản trị viên mở **Quản trị → Chat hỗ trợ** (`/admin/chat`) đ�
 
 ### Dữ liệu chi tiết xe trong trang quản trị
 
-Trong **Quản trị → Xe → Sửa xe**, có thể nhập danh sách ảnh (mỗi URL HTTPS hoặc đường dẫn `uploads/cars/...` trên một dòng), URL video HTTPS, số lượng tại cửa hàng, thời gian chờ dự kiến và JSON cho thông số, biến thể, màu sắc, tùy chọn, trang bị và điểm nổi bật. Dùng ảnh đã xác minh đúng hãng và đúng mẫu xe; thư viện ảnh mẫu hiện tại chưa đủ 10 ảnh xác thực cho từng xe. Ví dụ:
+Trong **Quản trị → Xe → Sửa xe**, có thể nhập danh sách ảnh (mỗi URL HTTPS hoặc đường dẫn `uploads/cars/...` trên một dòng), ảnh ngoại thất theo từng màu (mỗi dòng `Tên màu | URL ảnh`), URL video HTTPS, số lượng tại cửa hàng, thời gian chờ dự kiến và JSON cho thông số, biến thể, màu sắc, tùy chọn, trang bị và điểm nổi bật. Khi khách chọn màu ngoại thất, ảnh chính chuyển sang ảnh màu đó nếu đã khai báo. Dùng ảnh đã xác minh đúng hãng, đúng mẫu xe và đúng màu; thư viện ảnh mẫu hiện tại chưa đủ 10 ảnh xác thực cho từng xe. Ví dụ:
 
 ```json
 {

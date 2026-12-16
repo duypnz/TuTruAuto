@@ -20,7 +20,7 @@ final class OrderController extends Controller
             return;
         }
         $this->render('account/orders', [
-            'title' => 'Đơn đặt cọc',
+            'title' => 'Đơn hàng của tôi',
             'orders' => (new CustomerOrder())->findForCustomer((int) $_SESSION['user']['id']),
             'success' => $this->takeFlash('_success'),
             'error' => $this->takeFlash(),
@@ -51,11 +51,68 @@ final class OrderController extends Controller
         }
         $order['payment_info'] = $payment;
         $this->render('account/order-show', [
-            'title' => 'Chi tiết đơn đặt cọc #' . $order['id'],
+            'title' => 'Chi tiết đơn hàng #' . $order['id'],
             'order' => $order,
             'history' => (new OrderStatusHistory())->forOrder((int) $order['id']),
             'success' => $this->takeFlash('_success'),
         ]);
+    }
+
+    public function customerPayment(array $params): void
+    {
+        if (!$this->requireCustomer()) {
+            return;
+        }
+
+        $order = (new CustomerOrder())->findForCustomerById(
+            (int) $_SESSION['user']['id'],
+            (int) ($params['id'] ?? 0)
+        );
+        if (!$order) {
+            http_response_code(404);
+            $this->render('errors/404');
+            return;
+        }
+
+        $payment = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $bankFields = ['bank_name', 'bank_code', 'bank_account', 'bank_holder', 'bank_branch'];
+        $currentBank = (new SiteSetting())->paymentDetails();
+        foreach ($bankFields as $field) {
+            if (trim((string) ($payment[$field] ?? '')) === '') {
+                $payment[$field] = $currentBank[$field] ?? '';
+            }
+        }
+        $order['payment_info'] = $payment;
+        $this->render('account/payment', [
+            'title' => 'Thanh toán đơn #' . $order['id'],
+            'order' => $order,
+            'success' => $this->takeFlash('_success'),
+        ]);
+    }
+
+    public function reportCustomerPayment(array $params): void
+    {
+        if (!$this->requireCustomer()) {
+            return;
+        }
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            echo 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.';
+            return;
+        }
+
+        $result = (new CustomerOrder())->reportPaymentByCustomer(
+            (int) $_SESSION['user']['id'],
+            (int) ($params['id'] ?? 0)
+        );
+        if ($result === 'reported') {
+            $_SESSION['_success'] = 'Đã ghi nhận thông báo thanh toán. Showroom sẽ đối soát và xác nhận đơn hàng.';
+        } elseif ($result === 'verified') {
+            $_SESSION['_success'] = 'Khoản thanh toán của đơn hàng này đã được showroom xác nhận.';
+        } else {
+            $_SESSION['_flash'] = 'Đơn hàng không ở trạng thái có thể thanh toán.';
+        }
+        $this->redirect('/tai-khoan/don-hang');
     }
 
     public function customerInvoice(array $params): void
@@ -68,13 +125,24 @@ final class OrderController extends Controller
             (int) $_SESSION['user']['id'],
             (int) ($params['id'] ?? 0)
         );
-        if (!$order || $order['status'] !== 'purchased') {
+        if (!$order) {
+            http_response_code(404);
+            $this->render('errors/404');
+            return;
+        }
+        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $hasFinancingRequest = is_array($paymentInfo['financing_request'] ?? null)
+            && !empty($paymentInfo['financing_request']['requested']);
+        $isConfirmedDeposit = $order['status'] === 'deposit_paid' && !$hasFinancingRequest;
+        if ($order['status'] !== 'purchased' && !$hasFinancingRequest && !$isConfirmedDeposit) {
             http_response_code(404);
             $this->render('errors/404');
             return;
         }
 
-        $issuedAt = $order['updated_at'] ?? $order['created_at'];
+        $issuedAt = $order['status'] === 'purchased'
+            ? ($order['updated_at'] ?? $order['created_at'])
+            : $order['created_at'];
         foreach ((new OrderStatusHistory())->forOrder((int) $order['id']) as $entry) {
             if ($entry['to_status'] === 'purchased') {
                 $issuedAt = $entry['created_at'];
@@ -117,8 +185,11 @@ final class OrderController extends Controller
                 $this->actorName(),
                 true
             );
+            $orderPayment = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+            $isFinancingOrder = is_array($orderPayment['financing_request'] ?? null)
+                && !empty($orderPayment['financing_request']['requested']);
             $_SESSION['_success'] = $order['status'] === 'deposit_paid'
-                ? 'Đã hủy đơn. Showroom sẽ liên hệ về việc hoàn tiền cọc.'
+                ? 'Đã hủy đơn. Showroom sẽ liên hệ về việc hoàn ' . ($isFinancingOrder ? 'khoản trả trước' : 'tiền cọc') . '.'
                 : 'Đã hủy đơn.';
         } catch (OrderException $error) {
             $_SESSION['_flash'] = $error->getMessage();
@@ -152,12 +223,30 @@ final class OrderController extends Controller
 
         $orders = (new CustomerOrder())->searchForAdmin($filters);
         $this->render('admin/orders/index', [
-            'title' => 'Quản lý đơn đặt cọc',
+            'title' => 'Quản lý đơn xe',
             'orders' => $orders,
             'histories' => (new OrderStatusHistory())->forOrders(array_column($orders, 'id')),
             'filters' => $filters,
             'flash' => $this->takeFlash(),
             'error' => $error,
+        ]);
+    }
+
+    public function adminOrderDetail(array $params): void
+    {
+        $this->requireAdmin();
+        $orderId = (int) ($params['id'] ?? 0);
+        $order = $orderId > 0 ? (new CustomerOrder())->findById($orderId) : null;
+        if ($order === null) {
+            http_response_code(404);
+            $this->render('errors/404');
+            return;
+        }
+
+        $this->render('admin/orders/show', [
+            'title' => 'Chi tiết đơn #' . $orderId,
+            'order' => $order,
+            'history' => (new OrderStatusHistory())->forOrder($orderId),
         ]);
     }
 
@@ -276,6 +365,14 @@ final class OrderController extends Controller
         }
 
         try {
+            $order = (new CustomerOrder())->findById((int) ($params['id'] ?? 0));
+            $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+            $isFinancingOrder = is_array($paymentInfo['financing_request'] ?? null)
+                && !empty($paymentInfo['financing_request']['requested']);
+            $shouldNotifyDepositCustomer = isset($_POST['verified'])
+                && !$isFinancingOrder
+                && ($order['status'] ?? '') !== 'deposit_paid'
+                && empty($order['payment_verified_at']);
             (new OrderManagementService())->verifyPayment(
                 (int) ($params['id'] ?? 0),
                 (string) ($_POST['payment_reference'] ?? ''),
@@ -284,9 +381,44 @@ final class OrderController extends Controller
                 $this->actorId(),
                 $this->actorName()
             );
+            if ($shouldNotifyDepositCustomer) {
+                $confirmedOrder = (new CustomerOrder())->findById((int) ($params['id'] ?? 0));
+                if ($confirmedOrder !== null) {
+                    $confirmedPayment = is_array($confirmedOrder['payment_info'] ?? null)
+                        ? $confirmedOrder['payment_info']
+                        : [];
+                    $estimatedDate = trim((string) ($confirmedPayment['estimated_delivery_date'] ?? ''));
+                    if ($estimatedDate === '') {
+                        $leadTimeDays = max(1, (int) ($confirmedPayment['lead_time_days'] ?? 21));
+                        $estimatedDate = (new DateTimeImmutable((string) $confirmedOrder['created_at']))
+                            ->modify('+' . $leadTimeDays . ' days')
+                            ->format('Y-m-d');
+                    }
+                    $deliveryDate = !empty($confirmedOrder['delivery_at'])
+                        ? date('d/m/Y H:i', strtotime((string) $confirmedOrder['delivery_at']))
+                        : date('d/m/Y', strtotime($estimatedDate));
+                    $remainingBalance = max(
+                        0,
+                        (int) $confirmedOrder['total'] - (int) ($confirmedOrder['deposit_amount'] ?? 0)
+                    );
+                    try {
+                        (new \App\Services\EmailService())->sendDepositConfirmation(
+                            $confirmedOrder,
+                            $deliveryDate,
+                            $remainingBalance
+                        );
+                    } catch (\Throwable $error) {
+                        error_log(sprintf(
+                            'Deposit confirmation email failed for order #%d: %s',
+                            (int) $confirmedOrder['id'],
+                            $error->getMessage()
+                        ));
+                    }
+                }
+            }
             $_SESSION['_flash'] = isset($_POST['verified'])
-                ? 'Đã xác nhận tiền cọc và ghi nhận thông tin đối soát.'
-                : 'Đã hủy xác nhận tiền cọc.';
+                ? 'Đã xác nhận ' . ($isFinancingOrder ? 'khoản trả trước' : 'tiền cọc') . ' và ghi nhận thông tin đối soát.'
+                : 'Đã hủy xác nhận ' . ($isFinancingOrder ? 'khoản trả trước.' : 'tiền cọc.');
         } catch (OrderException $error) {
             $_SESSION['_flash'] = $error->getMessage();
         }

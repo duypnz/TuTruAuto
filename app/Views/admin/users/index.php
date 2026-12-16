@@ -37,7 +37,10 @@ ob_start();
                             <select name="role" aria-label="Quyền tài khoản"><option value="customer" <?= $user['role'] === 'customer' ? 'selected' : '' ?>>Khách hàng</option><option value="admin" <?= $user['role'] === 'admin' ? 'selected' : '' ?>>Quản trị viên</option></select>
                             <select name="status" aria-label="Trạng thái tài khoản"><?php foreach (['active' => 'Hoạt động', 'inactive' => 'Không hoạt động', 'locked' => 'Đã khóa'] as $value => $label): ?><option value="<?= e($value) ?>" <?= $user['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
                             <button class="button button-outline" type="submit">Lưu</button>
-                        </form></td><td></td>
+                        </form></td><td><?php if ((int) $user['id'] !== (int) $_SESSION['user']['id']): ?><form class="admin-account-delete-form" method="post" action="<?= e(url('/admin/tai-khoan/' . (int) $user['id'] . '/xoa')) ?>" onsubmit="return confirm('Bạn có chắc muốn xóa tài khoản này? Thông tin đơn hàng vẫn được giữ lại.');">
+                            <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
+                            <button class="button button-delete" type="submit">Xóa</button>
+                        </form><?php else: ?><span class="account-current-label">Tài khoản hiện tại</span><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?></tbody>
             </table></div>

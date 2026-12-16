@@ -7,39 +7,39 @@ $flash = $flash ?? null;
 $cars = $cars ?? [];
 ob_start();
 ?>
-<section class="admin-page"><div class="container">
-    <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1>Quản lý xe</h1><p>Thêm, sửa, xóa tin xe trong hệ thống.</p></div><span class="admin-badge">ADMIN</span></div>
-    <?php if (is_string($flash)): ?><div class="auth-alert" role="status" style="margin-bottom:16px;"><?= e($flash) ?></div><?php endif; ?>
-    <div class="admin-panel" style="margin-bottom:20px;"><a class="button button-dark" href="<?= e(url('/admin/xe/them')) ?>">+ Thêm xe mới</a> <a class="button" href="<?= e(url('/admin')) ?>" style="margin-left:8px;">← Dashboard</a></div>
-    <div class="admin-panel">
+<section class="admin-page admin-cars-page"><div class="container">
+    <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1>Quản lý xe</h1><p>Theo dõi thông tin, tồn kho và trạng thái kinh doanh của các mẫu xe.</p></div><span class="admin-badge"><?= count($cars) ?> mẫu xe</span></div>
+    <?php if (is_string($flash)): ?><div class="auth-alert admin-cars-flash" role="status"><?= e($flash) ?></div><?php endif; ?>
+    <div class="admin-cars-toolbar"><div><strong>Danh mục xe</strong><span><?= count($cars) ?> xe trong hệ thống</span></div><div class="admin-cars-actions"><a class="button button-dark" href="<?= e(url('/admin/xe/them')) ?>"><span aria-hidden="true">＋</span> Thêm xe mới</a><a class="admin-cars-back" href="<?= e(url('/admin')) ?>">← Tổng quan</a></div></div>
+    <div class="admin-panel admin-cars-table-panel">
         <?php if ($cars): ?>
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
-            <thead><tr style="text-align:left;border-bottom:1px solid #ddd;"><th style="padding:8px;">Ảnh</th><th style="padding:8px;">Tên xe</th><th style="padding:8px;">Hãng</th><th style="padding:8px;">Giá</th><th style="padding:8px;">Còn tại cửa hàng</th><th style="padding:8px;">Thư viện</th><th style="padding:8px;">Trạng thái</th><th style="padding:8px;">Nổi bật</th><th style="padding:8px;">Thao tác</th></tr></thead>
+        <div class="admin-cars-table-scroll"><table class="admin-data-table admin-car-table">
+            <thead><tr><th>Xe</th><th>Hãng / năm</th><th>Giá bán</th><th>Tồn kho</th><th>Thư viện ảnh</th><th>Trạng thái</th><th>Nổi bật</th><th>Thao tác</th></tr></thead>
             <tbody>
             <?php foreach ($cars as $car): ?>
                 <?php $gallery = json_decode((string) ($car['gallery_json'] ?? ''), true); $galleryCount = is_array($gallery) ? count(array_filter($gallery, static fn (mixed $image): bool => is_string($image) && $image !== $car['image_url'])) : 0; ?>
-                <tr style="border-bottom:1px solid #eee;">
-                    <td style="padding:8px;"><img src="<?= e(image_src($car['image_url'])) ?>" alt="" style="width:72px;height:48px;object-fit:cover;border-radius:6px;"></td>
-                    <td style="padding:8px;"><strong><?= e($car['name']) ?></strong><br><small style="color:#888;"><?= e($car['slug']) ?></small></td>
-                    <td style="padding:8px;"><?= e($car['brand']) ?> · <?= e($car['year']) ?></td>
-                    <td style="padding:8px;"><?= money($car['price']) ?></td>
-                    <td style="padding:8px;"><strong><?= $car['stock_quantity'] === null ? 'Chưa kiểm kê' : (int) $car['stock_quantity'] . ' xe' ?></strong><br><small>Nhận xe sau <?= (int) ($car['lead_time_days'] ?? 21) ?> ngày nếu hết hàng</small></td>
-                    <td style="padding:8px;"><?= $galleryCount ?> ảnh phụ<br><small><?= $galleryCount >= 10 ? 'Đã đủ ảnh phụ' : 'Cần thêm ' . (10 - $galleryCount) . ' ảnh' ?></small></td>
-                    <td style="padding:8px;"><?= e($car['status']) ?></td>
-                    <td style="padding:8px;"><?= (int)$car['featured'] === 1 ? '★' : '' ?></td>
-                    <td style="padding:8px;white-space:nowrap;">
-                        <a class="button" href="<?= e(url('/admin/xe/' . (int)$car['id'] . '/sua')) ?>">Sửa</a>
-                        <form method="post" action="<?= e(url('/admin/xe/' . (int)$car['id'] . '/xoa')) ?>" style="display:inline;" onsubmit="return confirm('Xóa xe này?');">
+                <?php $carStatus = ['available' => 'Đang bán', 'reserved' => 'Đã đặt cọc', 'sold' => 'Đã bán', 'hidden' => 'Đang ẩn'][$car['status']] ?? (string) $car['status']; ?>
+                <tr>
+                    <td><div class="admin-car-identity"><img src="<?= e(image_src($car['image_url'])) ?>" alt=""><div><strong><?= e($car['name']) ?></strong><small><?= e($car['slug']) ?></small></div></div></td>
+                    <td><strong><?= e($car['brand']) ?></strong><small><?= e($car['year']) ?></small></td>
+                    <td><strong class="admin-car-price"><?= money($car['price']) ?></strong><?php if (!empty($car['discount_price'])): ?><small>Ưu đãi <?= money($car['discount_price']) ?></small><?php endif; ?></td>
+                    <td><strong><?= $car['stock_quantity'] === null ? 'Chưa kiểm kê' : (int) $car['stock_quantity'] . ' xe' ?></strong><small>Nhận xe sau <?= (int) ($car['lead_time_days'] ?? 21) ?> ngày nếu hết hàng</small></td>
+                    <td><strong><?= $galleryCount ?> ảnh phụ</strong><small><?= $galleryCount >= 10 ? 'Đã đủ ảnh phụ' : 'Còn thiếu ' . (10 - $galleryCount) . ' ảnh' ?></small></td>
+                    <td><span class="admin-car-status status-<?= e((string) $car['status']) ?>"><?= e($carStatus) ?></span></td>
+                    <td><?= (int) $car['featured'] === 1 ? '<span class="admin-car-featured">★ Nổi bật</span>' : '<span class="admin-car-standard">Thông thường</span>' ?></td>
+                    <td><div class="admin-car-row-actions">
+                        <a class="admin-car-edit" href="<?= e(url('/admin/xe/' . (int)$car['id'] . '/sua')) ?>">Sửa</a>
+                        <form method="post" action="<?= e(url('/admin/xe/' . (int)$car['id'] . '/xoa')) ?>" onsubmit="return confirm('Xóa xe này?');">
                             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
-                            <button type="submit" class="button" style="background:#c0392b;color:#fff;border-color:#c0392b;">Xóa</button>
+                            <button type="submit" class="admin-car-delete">Xóa</button>
                         </form>
-                    </td>
+                    </div></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
-        </table>
+        </table></div>
         <?php else: ?>
-            <p>Chưa có xe nào. <a href="<?= e(url('/admin/xe/them')) ?>">Thêm xe đầu tiên</a>.</p>
+            <div class="admin-cars-empty"><span>🚘</span><h2>Chưa có xe trong danh mục</h2><p>Thêm mẫu xe đầu tiên để bắt đầu quản lý kho và thông tin kinh doanh.</p><a class="button button-dark" href="<?= e(url('/admin/xe/them')) ?>">Thêm xe đầu tiên</a></div>
         <?php endif; ?>
     </div>
 </div></section>
