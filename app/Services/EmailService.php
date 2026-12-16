@@ -19,6 +19,18 @@ final class EmailService
 
     public function sendOrderConfirmation(array $order): void
     {
+        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $financing = is_array($paymentInfo['financing_request'] ?? null) ? $paymentInfo['financing_request'] : null;
+        if ($financing !== null && !empty($financing['requested'])) {
+            $amount = number_format((float) ($order['deposit_amount'] ?? $financing['down_payment'] ?? 0), 0, ',', '.') . ' ₫';
+            $this->sendOrderEmail(
+                $order,
+                'Tu Tru Auto - Yêu cầu trả góp #' . (int) ($order['id'] ?? 0),
+                'Đã tiếp nhận yêu cầu mua xe trả góp.',
+                'Vui lòng thanh toán toàn bộ khoản trả trước ' . $amount . ' theo hướng dẫn trong chi tiết đơn hàng. Showroom sẽ đối soát và liên hệ tư vấn hồ sơ vay.'
+            );
+            return;
+        }
         $this->sendOrderEmail(
             $order,
             'Tu Tru Auto - Xác nhận đơn hàng #' . (int) ($order['id'] ?? 0),
@@ -34,6 +46,40 @@ final class EmailService
             'Tu Tru Auto - Cập nhật đơn hàng #' . (int) ($order['id'] ?? 0),
             'Trạng thái đơn hàng đã được cập nhật.',
             'Thông tin trạng thái đơn hàng của bạn vừa thay đổi.'
+        );
+    }
+
+    public function sendDepositConfirmation(array $order, string $deliveryDate, int $remainingBalance): void
+    {
+        if (($order['status'] ?? '') !== 'deposit_paid') {
+            throw new RuntimeException('Đơn hàng chưa được xác nhận đặt cọc.');
+        }
+
+        $orderId = (int) ($order['id'] ?? 0);
+        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $depositAmount = (int) ($order['deposit_amount'] ?? 0);
+        $paymentMethods = ['bank' => 'Chuyển khoản ngân hàng', 'cash' => 'Tiền mặt tại showroom'];
+        $paymentMethod = $paymentMethods[$paymentInfo['method'] ?? ''] ?? 'Chưa ghi nhận';
+        $message = 'Showroom đã xác nhận nhận tiền đặt cọc cho đơn hàng của bạn. '
+            . 'Thời gian dự kiến đến nhận xe: ' . $deliveryDate . '. '
+            . 'Khi nhận xe, vui lòng thanh toán số tiền còn lại: '
+            . number_format(max(0, $remainingBalance), 0, ',', '.') . ' ₫. '
+            . 'Phiếu xác nhận đặt cọc và thông tin giao dịch được đính kèm trong email này.';
+        $this->sendOrderEmail(
+            $order,
+            'Tu Tru Auto - Phiếu xác nhận đặt cọc TTA-PC-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT),
+            'Đặt cọc xe đã được xác nhận',
+            $message,
+            [
+                'invoice_number' => 'TTA-PC-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT),
+                'delivery_date' => $deliveryDate,
+                'total' => (int) ($order['total'] ?? 0),
+                'deposit' => $depositAmount,
+                'remaining_balance' => max(0, $remainingBalance),
+                'payment_method' => $paymentMethod,
+                'payment_reference' => trim((string) ($order['payment_reference'] ?? '')),
+                'verified_at' => trim((string) ($order['payment_verified_at'] ?? '')),
+            ]
         );
     }
 
@@ -103,17 +149,37 @@ final class EmailService
         $subtotal = $formatAmount($order['subtotal'] ?? 0);
         $discount = $formatAmount($order['discount_total'] ?? 0);
         $total = $formatAmount($order['total'] ?? 0);
+        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $financing = is_array($paymentInfo['financing_request'] ?? null) ? $paymentInfo['financing_request'] : null;
+        $isFinancing = $financing !== null && !empty($financing['requested']);
         $deposit = !empty($order['payment_verified_at'])
             ? $formatAmount($order['deposit_amount'] ?? 0)
             : null;
         $paymentReference = trim((string) ($order['payment_reference'] ?? ''));
         $depositDetails = $deposit !== null
-            ? '<tr><td style="padding:6px 12px;color:#4b5563">Tiền cọc đã xác nhận</td><td style="padding:6px 12px;text-align:right">' . $escape($deposit) . '</td></tr>'
+            ? '<tr><td style="padding:6px 12px;color:#4b5563">' . ($isFinancing ? 'Khoản trả trước đã xác nhận' : 'Tiền cọc đã xác nhận') . '</td><td style="padding:6px 12px;text-align:right">' . $escape($deposit) . '</td></tr>'
             : '';
         $paymentDetails = $deposit !== null
-            ? "\nTiền cọc đã xác nhận: " . $deposit
+            ? "\n" . ($isFinancing ? 'Khoản trả trước đã xác nhận: ' : 'Tiền cọc đã xác nhận: ') . $deposit
                 . ($paymentReference !== '' ? "\nTham chiếu giao dịch: " . $paymentReference : '')
             : '';
+        $financingDetails = '';
+        $financingText = '';
+        if ($isFinancing) {
+            $financingRows = [
+                'Tổng trả trước' => $formatAmount($financing['down_payment'] ?? 0),
+                'Tiền cọc nằm trong khoản trả trước' => $formatAmount($financing['deposit_amount'] ?? 0),
+                'Trả thêm ngay ngoài tiền cọc' => $formatAmount($financing['down_payment_after_deposit'] ?? 0),
+                'Khoản vay dự kiến' => $formatAmount($financing['loan_principal'] ?? 0),
+                'Thời hạn vay' => (int) ($financing['term_months'] ?? 0) . ' tháng',
+                'Lãi suất tham khảo' => (int) ($financing['annual_rate_min'] ?? 0) . '–' . (int) ($financing['annual_rate_max'] ?? 0) . '%/năm',
+                'Trả hàng tháng dự kiến' => $formatAmount($financing['monthly_payment_min'] ?? 0) . '–' . $formatAmount($financing['monthly_payment_max'] ?? 0),
+            ];
+            foreach ($financingRows as $label => $value) {
+                $financingDetails .= '<tr><td style="padding:6px 12px;color:#4b5563">' . $escape($label) . '</td><td style="padding:6px 12px;text-align:right">' . $escape($value) . '</td></tr>';
+                $financingText .= "\n" . $label . ': ' . $value;
+            }
+        }
         $html = '<!doctype html><html lang="vi"><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Arial,sans-serif;color:#1f2937">'
             . '<div style="max-width:760px;margin:0 auto;padding:32px;background:#fff">'
             . '<h1 style="margin:0 0 8px;color:#111827">Hóa đơn mua xe</h1>'
@@ -131,6 +197,7 @@ final class EmailService
             . '<tr><td style="padding:6px 12px;color:#4b5563">Tạm tính</td><td style="padding:6px 12px;text-align:right">' . $escape($subtotal) . '</td></tr>'
             . '<tr><td style="padding:6px 12px;color:#4b5563">Ưu đãi</td><td style="padding:6px 12px;text-align:right">-' . $escape($discount) . '</td></tr>'
             . $depositDetails
+            . $financingDetails
             . '<tr><td style="padding:12px;border-top:1px solid #d1d5db"><strong>Tổng giá trị đơn hàng</strong></td>'
             . '<td style="padding:12px;text-align:right;border-top:1px solid #d1d5db"><strong>' . $escape($total) . '</strong></td></tr></table>'
             . ($paymentReference !== '' ? '<p><strong>Tham chiếu giao dịch:</strong> ' . $escape($paymentReference) . '</p>' : '')
@@ -146,6 +213,7 @@ final class EmailService
             . "\n\nTạm tính: " . $subtotal
             . "\nƯu đãi: -" . $discount
             . $paymentDetails
+            . $financingText
             . "\nTổng giá trị đơn hàng: " . $total
             . "\n\nBản hóa đơn này do website tạo để tham khảo, không thay thế hóa đơn giá trị gia tăng.";
 
@@ -195,7 +263,8 @@ final class EmailService
         array $order,
         string $subject,
         string $heading,
-        string $message
+        string $message,
+        ?array $depositReceipt = null
     ): void {
         $email = trim((string) ($order['email'] ?? ''));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -212,6 +281,12 @@ final class EmailService
             'purchased' => 'Đã mua xe',
             'cancelled' => 'Đã hủy',
         ];
+        $paymentInfo = is_array($order['payment_info'] ?? null) ? $order['payment_info'] : [];
+        $financing = is_array($paymentInfo['financing_request'] ?? null) ? $paymentInfo['financing_request'] : null;
+        if ($financing !== null && !empty($financing['requested'])) {
+            $statusLabels['deposit_pending'] = 'Chờ xác nhận khoản trả trước';
+            $statusLabels['deposit_paid'] = 'Đã xác nhận khoản trả trước';
+        }
         if ($orderId < 1 || $customerName === '' || !isset($statusLabels[$status])) {
             throw new RuntimeException('Thiếu thông tin cần thiết để gửi email đơn hàng.');
         }
@@ -235,6 +310,64 @@ final class EmailService
         $escapedCarNames = array_map($escape, $carNames);
         $carList = '<ul><li>' . implode('</li><li>', $escapedCarNames) . '</li></ul>';
         $statusLabel = $statusLabels[$status];
+        $receiptHtml = '';
+        $receiptText = '';
+        if ($depositReceipt !== null) {
+            $formatAmount = static fn (mixed $amount): string => number_format((float) $amount, 0, ',', '.') . ' ₫';
+            $itemRows = [];
+            $itemText = [];
+            foreach (($order['items'] ?? []) as $item) {
+                $name = trim((string) ($item['name'] ?? ''));
+                $quantity = max(0, (int) ($item['quantity'] ?? 0));
+                $unitPrice = max(0, (int) ($item['unit_price'] ?? 0));
+                if ($name === '' || $quantity < 1) {
+                    continue;
+                }
+                $options = is_array($item['options'] ?? null) ? array_filter($item['options'], 'is_scalar') : [];
+                $optionText = implode(' · ', array_map('strval', $options));
+                $itemRows[] = '<tr><td style="padding:10px 12px;border-bottom:1px solid #e5ece5">'
+                    . '<strong>' . $escape($name) . '</strong>'
+                    . ($optionText !== '' ? '<br><small style="color:#718077">' . $escape($optionText) . '</small>' : '')
+                    . '</td><td style="padding:10px 12px;text-align:center;border-bottom:1px solid #e5ece5">' . $quantity
+                    . '</td><td style="padding:10px 12px;text-align:right;border-bottom:1px solid #e5ece5">'
+                    . $escape($formatAmount($unitPrice)) . '</td><td style="padding:10px 12px;text-align:right;border-bottom:1px solid #e5ece5">'
+                    . $escape($formatAmount($unitPrice * $quantity)) . '</td></tr>';
+                $itemText[] = '- ' . $name . ' × ' . $quantity . ': ' . $formatAmount($unitPrice * $quantity);
+            }
+            $receiptRows = [
+                'Thời gian dự kiến nhận xe' => (string) ($depositReceipt['delivery_date'] ?? ''),
+                'Phương thức thanh toán' => (string) ($depositReceipt['payment_method'] ?? ''),
+                'Tổng giá trị xe' => $formatAmount($depositReceipt['total'] ?? 0),
+                'Tiền cọc đã xác nhận' => $formatAmount($depositReceipt['deposit'] ?? 0),
+                'Số tiền còn lại khi nhận xe' => $formatAmount($depositReceipt['remaining_balance'] ?? 0),
+            ];
+            if (!empty($depositReceipt['payment_reference'])) {
+                $receiptRows['Mã tham chiếu giao dịch'] = (string) $depositReceipt['payment_reference'];
+            }
+            if (!empty($depositReceipt['verified_at'])) {
+                $receiptRows['Thời điểm showroom xác nhận'] = date('d/m/Y H:i', strtotime((string) $depositReceipt['verified_at']));
+            }
+            $summaryRows = '';
+            foreach ($receiptRows as $label => $value) {
+                $summaryRows .= '<tr><td style="padding:8px 12px;color:#617166;border-bottom:1px solid #e8eee8">'
+                    . $escape($label) . '</td><td style="padding:8px 12px;text-align:right;color:#263a2e;font-weight:bold;border-bottom:1px solid #e8eee8">'
+                    . $escape($value) . '</td></tr>';
+                $receiptText .= "\n" . $label . ': ' . $value;
+            }
+            $invoiceNumber = $escape((string) ($depositReceipt['invoice_number'] ?? ''));
+            $receiptHtml = '<div style="margin-top:26px;padding:20px;border:1px solid #dce8dc;border-radius:8px;background:#fbfdfb">'
+                . '<h2 style="margin:0 0 4px;color:#214b3a;font-size:19px">PHIẾU XÁC NHẬN ĐẶT CỌC</h2>'
+                . '<p style="margin:0 0 16px;color:#718077;font-size:12px">Mã phiếu: ' . $invoiceNumber . ' · Đơn #' . $orderId . '</p>'
+                . '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f1f6f0;text-align:left">'
+                . '<th style="padding:10px 12px">Xe</th><th style="padding:10px 12px;text-align:center">SL</th>'
+                . '<th style="padding:10px 12px;text-align:right">Đơn giá</th><th style="padding:10px 12px;text-align:right">Thành tiền</th>'
+                . '</tr></thead><tbody>' . implode('', $itemRows) . '</tbody></table>'
+                . '<table style="width:100%;margin-top:12px;border-collapse:collapse;font-size:12px">' . $summaryRows . '</table>'
+                . '<p style="margin:14px 0 0;color:#879188;font-size:10px">Phiếu này xác nhận khoản đặt cọc trên hệ thống, không thay thế hóa đơn điện tử/hóa đơn GTGT.</p></div>';
+            $receiptText = "\n\nPHIẾU XÁC NHẬN ĐẶT CỌC " . (string) ($depositReceipt['invoice_number'] ?? '')
+                . "\nChi tiết xe:\n" . implode("\n", $itemText) . $receiptText
+                . "\nPhiếu này xác nhận khoản đặt cọc, không thay thế hóa đơn điện tử/hóa đơn GTGT.";
+        }
         $body = '<!doctype html><html lang="vi"><body style="font-family:Arial,sans-serif;color:#222">'
             . '<h1>' . $escape($heading) . '</h1>'
             . '<p>' . $escape($message) . '</p>'
@@ -242,12 +375,14 @@ final class EmailService
             . '<p><strong>Tên khách hàng:</strong> ' . $escape($customerName) . '</p>'
             . '<p><strong>Tên xe:</strong></p>' . $carList
             . '<p><strong>Trạng thái đơn hàng:</strong> ' . $escape($statusLabel) . '</p>'
+            . $receiptHtml
             . '<p>Trân trọng,<br>Tu Tru Auto</p></body></html>';
         $plainText = $heading . "\n" . $message
             . "\nMã đơn hàng: #" . $orderId
             . "\nTên khách hàng: " . $customerName
             . "\nTên xe: " . implode(', ', $carNames)
             . "\nTrạng thái đơn hàng: " . $statusLabel
+            . $receiptText
             . "\nTu Tru Auto";
 
         $mail = $this->createMailer($email, $customerName);

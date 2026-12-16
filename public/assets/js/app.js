@@ -1,5 +1,19 @@
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-password-toggle]').forEach((toggle) => {
+        const input = document.getElementById(toggle.dataset.passwordToggle);
+        if (!input) return;
+        toggle.addEventListener('click', () => {
+            const showPassword = input.type === 'password';
+            input.type = showPassword ? 'text' : 'password';
+            toggle.setAttribute('aria-pressed', String(showPassword));
+            toggle.setAttribute('aria-label', showPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu');
+            toggle.innerHTML = showPassword
+                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.8 15.8 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1 0 2-.2 2.9-.5"/></svg>'
+                : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+        });
+    });
+
     const navLinks = Array.from(document.querySelectorAll('.main-nav a'));
     const syncHashActiveLink = () => {
         if (window.location.pathname === '/' || window.location.hash) {
@@ -190,7 +204,26 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     });
+    const exteriorColorSelect = document.querySelector('.car-order-form select[name="exterior"]');
+    if (mainCarImage && exteriorColorSelect) {
+        const updateExteriorImage = () => {
+            const selectedOption = exteriorColorSelect.selectedOptions[0];
+            const imageUrl = selectedOption?.dataset.colorImage || mainCarImage.dataset.defaultImage;
+            if (imageUrl) mainCarImage.src = imageUrl;
+            const activeThumbnail = Array.from(document.querySelectorAll('.detail-thumbnail'))
+                .find((thumbnail) => thumbnail.dataset.image === imageUrl);
+            document.querySelectorAll('.detail-thumbnail').forEach((thumbnail) => {
+                const isActive = thumbnail === activeThumbnail;
+                thumbnail.classList.toggle('is-active', isActive);
+                thumbnail.setAttribute('aria-pressed', String(isActive));
+            });
+        };
+        exteriorColorSelect.addEventListener('change', updateExteriorImage);
+        updateExteriorImage();
+    }
 
+    let refreshInstallmentEstimate = () => {};
+    let refreshUpfrontPaymentPreview = () => {};
     const orderForm = document.querySelector('#car-order-form');
     let appliedVoucherDiscount = 0;
     if (orderForm) {
@@ -211,9 +244,31 @@ document.addEventListener('DOMContentLoaded', () => {
             return amount;
         };
         const updateDepositPreview = () => {
-            const amount = Math.max(0, updatePrice() - appliedVoucherDiscount);
-            if (depositPreview) depositPreview.textContent = new Intl.NumberFormat('vi-VN').format(Math.round(amount * 0.1)) + ' ₫';
+            const total = Math.max(0, updatePrice() - appliedVoucherDiscount);
+            const financingToggle = orderForm.querySelector('[data-financing-toggle]');
+            const financingDownPayment = orderForm.querySelector('[data-financing-down-payment]');
+            const isFinancing = Boolean(financingToggle?.checked);
+            const requiredPayment = isFinancing
+                ? Number(financingDownPayment?.value || 0)
+                : Math.max(1, Math.round(total * 0.1));
+            const formatAmount = (amount) => new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + ' ₫';
+            if (depositPreview) depositPreview.textContent = formatAmount(requiredPayment);
+            const amountLabel = orderForm.querySelector('[data-deposit-label]');
+            if (amountLabel) amountLabel.textContent = isFinancing
+                ? 'Khoản trả trước cần thanh toán ngay:'
+                : 'Tiền cọc dự kiến (10%):';
+            const paymentMethodLabel = orderForm.querySelector('[data-payment-method-label]');
+            if (paymentMethodLabel) paymentMethodLabel.textContent = isFinancing
+                ? 'Phương thức thanh toán khoản trả trước'
+                : 'Phương thức thanh toán tiền cọc';
+            const depositButton = orderForm.querySelector('[data-financing-submit-label]');
+            if (depositButton) {
+                if (!depositButton.dataset.defaultLabel) depositButton.dataset.defaultLabel = depositButton.textContent.trim();
+                depositButton.textContent = isFinancing ? depositButton.dataset.financingSubmitLabel : depositButton.dataset.defaultLabel;
+            }
+            refreshInstallmentEstimate();
         };
+        refreshUpfrontPaymentPreview = updateDepositPreview;
         if (variantSelect) variantSelect.addEventListener('change', () => {
             appliedVoucherDiscount = 0;
             updateDepositPreview();
@@ -222,6 +277,8 @@ document.addEventListener('DOMContentLoaded', () => {
             appliedVoucherDiscount = 0;
             updateDepositPreview();
         }));
+        orderForm.querySelector('[data-financing-toggle]')?.addEventListener('change', updateDepositPreview);
+        orderForm.querySelector('[data-financing-down-payment]')?.addEventListener('input', updateDepositPreview);
 
         orderForm.addEventListener('submit', (event) => {
             const submitter = event.submitter;
@@ -263,14 +320,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 result.textContent = data.message;
                 result.classList.add(data.valid ? 'is-success' : 'is-error');
                 appliedVoucherDiscount = data.valid ? Number(data.discount) : 0;
-                if (depositPreview) {
-                    const discountedPrice = Math.max(0, price - appliedVoucherDiscount);
-                    depositPreview.textContent = new Intl.NumberFormat('vi-VN').format(Math.round(discountedPrice * 0.1)) + ' ₫';
-                }
+                refreshUpfrontPaymentPreview();
+                refreshInstallmentEstimate();
             } catch (error) {
                 appliedVoucherDiscount = 0;
-                const depositPreview = orderForm.querySelector('[data-deposit-preview] strong');
-                if (depositPreview) depositPreview.textContent = new Intl.NumberFormat('vi-VN').format(Math.round(price * 0.1)) + ' ₫';
+                refreshUpfrontPaymentPreview();
+                refreshInstallmentEstimate();
                 result.textContent = 'Không thể kiểm tra mã lúc này. Vui lòng thử lại.';
                 result.classList.add('is-error');
             }
@@ -283,50 +338,101 @@ document.addEventListener('DOMContentLoaded', () => {
         const termSelect = installmentCalculator.querySelector('[name="term_months"]');
         const downPaymentInput = installmentCalculator.querySelector('[name="down_payment_amount"]');
         const rateResult = installmentCalculator.querySelector('[data-installment-rate]');
+        const financingToggle = document.querySelector('[data-financing-toggle]');
+        const financingFields = document.querySelector('[data-financing-fields]');
+        const financingDownPayment = document.querySelector('[data-financing-down-payment]');
+        const financingTerm = document.querySelector('[data-financing-term]');
+        const financingPreview = document.querySelector('[data-financing-preview]');
         const rateRanges = {
             12: [6, 8], 24: [6, 9], 36: [7, 10], 48: [7, 10],
             60: [8, 11], 72: [8, 11], 84: [8, 12]
         };
         const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(Math.round(value)) + ' ₫';
-        const updateRateLabel = () => {
+        const paymentForRate = (principal, months, annualRate) => {
+            const monthlyRate = annualRate / 1200;
+            return monthlyRate === 0
+                ? principal / months
+                : principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -months));
+        };
+        const updateEstimate = () => {
             const term = Number(termSelect.value);
             const [minRate, maxRate] = rateRanges[term] || [0, 0];
             if (rateResult) rateResult.textContent = 'Biên độ lãi suất: ' + minRate + '–' + maxRate + '%/năm';
-            const price = orderForm ? updateCarPrice(orderForm) : 0;
+            const price = orderForm
+                ? Math.max(0, updateCarPrice(orderForm) - appliedVoucherDiscount)
+                : Number(document.querySelector('#detail-price')?.dataset.basePrice || 0);
+            const requiredDeposit = Math.max(1, Math.round(price * 0.1));
+            if (financingDownPayment && financingToggle?.checked) financingDownPayment.min = String(requiredDeposit + 1);
             if (downPaymentInput && price) {
                 const down = Number(downPaymentInput.value || 0);
                 const hint = installmentCalculator.querySelector('[data-down-payment-hint]');
                 if (hint) hint.textContent = price > 0 ? 'Tương đương ' + (down / price * 100).toFixed(1).replace('.0', '') + '% giá xe' : '';
             }
-        };
-        termSelect?.addEventListener('change', updateRateLabel);
-        downPaymentInput?.addEventListener('input', updateRateLabel);
-        updateRateLabel();
-        installmentCalculator.querySelector('[data-calculate-installment]')?.addEventListener('click', () => {
             const downPayment = Number(downPaymentInput?.value || 0);
             const months = Number(termSelect?.value || 0);
-            const price = orderForm ? updateCarPrice(orderForm) : Number(document.querySelector('#detail-price')?.dataset.basePrice || 0);
-            const [minRate, maxRate] = rateRanges[months] || [0, 0];
-            if (!Number.isFinite(downPayment) || downPayment < 0 || downPayment >= price || !price || !months) {
-                result.textContent = 'Số tiền cọc phải nhỏ hơn giá xe. Vui lòng nhập lại.';
+            if (!Number.isFinite(downPayment) || downPayment < 0 || downPayment >= price || !price || !months
+                || (financingToggle?.checked && downPayment <= requiredDeposit)) {
+                result.textContent = financingToggle?.checked && downPayment <= requiredDeposit
+                    ? 'Khoản trả trước phải lớn hơn tiền cọc.'
+                    : 'Số tiền trả trước phải từ 0 và nhỏ hơn giá xe. Vui lòng kiểm tra lại.';
                 result.classList.add('is-error');
+                if (financingPreview) financingPreview.textContent = financingToggle?.checked
+                    ? 'Khoản trả trước phải lớn hơn tiền cọc ' + formatMoney(requiredDeposit) + '.'
+                    : 'Số tiền trả trước phải thấp hơn giá xe.';
                 return;
             }
-            const annualRate = (minRate + maxRate) / 2;
             const principal = price - downPayment;
-            const monthlyRate = annualRate / 1200;
-            const monthlyPayment = monthlyRate === 0
-                ? principal / months
-                : principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -months));
-            const totalPayment = monthlyPayment * months;
-            const totalInterest = totalPayment - principal;
+            const monthlyLow = paymentForRate(principal, months, minRate);
+            const monthlyHigh = paymentForRate(principal, months, maxRate);
+            const interestLow = monthlyLow * months - principal;
+            const interestHigh = monthlyHigh * months - principal;
             result.innerHTML =
                 '<strong>Còn cần thanh toán: ' + formatMoney(principal) + '</strong><br>' +
-                'Tổng lãi dự kiến (' + annualRate + '%/năm): ' + formatMoney(totalInterest) + '<br>' +
-                'Tổng số tiền sau lãi: ' + formatMoney(totalPayment) + '<br>' +
-                'Trả khoảng <strong>' + formatMoney(monthlyPayment) + '/tháng</strong> trong ' + months + ' tháng.';
+                'Lãi dự kiến: ' + formatMoney(interestLow) + '–' + formatMoney(interestHigh) + '<br>' +
+                'Tổng trả cả gốc và lãi: ' + formatMoney(principal + interestLow) + '–' + formatMoney(principal + interestHigh) + '<br>' +
+                'Mỗi tháng khoảng <strong>' + formatMoney(monthlyLow) + '–' + formatMoney(monthlyHigh) + '</strong> trong ' + months + ' tháng.';
             result.classList.remove('is-error');
+            if (financingPreview) {
+                const extraDownPayment = Math.max(0, downPayment - requiredDeposit);
+                financingPreview.textContent = 'Tổng trả trước cần thanh toán ngay: ' + formatMoney(downPayment)
+                    + ' (gồm cọc ' + formatMoney(requiredDeposit) + ' và trả thêm ngay ' + formatMoney(extraDownPayment)
+                    + '). Khoản vay khoảng ' + formatMoney(principal)
+                    + '; trả mỗi tháng khoảng ' + formatMoney(monthlyLow) + '–' + formatMoney(monthlyHigh) + ' trong ' + months + ' tháng.';
+            }
+        };
+        refreshInstallmentEstimate = updateEstimate;
+        termSelect?.addEventListener('change', () => {
+            if (financingTerm) financingTerm.value = termSelect.value;
+            updateEstimate();
         });
+        downPaymentInput?.addEventListener('input', () => {
+            if (financingDownPayment) financingDownPayment.value = downPaymentInput.value;
+            updateEstimate();
+            refreshUpfrontPaymentPreview();
+        });
+        financingTerm?.addEventListener('change', () => {
+            if (termSelect) termSelect.value = financingTerm.value;
+            updateEstimate();
+        });
+        financingDownPayment?.addEventListener('input', () => {
+            if (downPaymentInput) downPaymentInput.value = financingDownPayment.value;
+            updateEstimate();
+            refreshUpfrontPaymentPreview();
+        });
+        financingToggle?.addEventListener('change', () => {
+            const enabled = financingToggle.checked;
+            financingFields.hidden = !enabled;
+            financingFields.querySelectorAll('input, select').forEach((field) => {
+                field.disabled = !enabled;
+            });
+            if (enabled) {
+                if (financingDownPayment) financingDownPayment.value = downPaymentInput?.value || financingDownPayment.value;
+                if (financingTerm) financingTerm.value = termSelect?.value || financingTerm.value;
+                updateEstimate();
+            }
+            refreshUpfrontPaymentPreview();
+        });
+        updateEstimate();
     }
 
     function updateCarPrice(form) {

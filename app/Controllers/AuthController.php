@@ -94,6 +94,8 @@ final class AuthController extends Controller
             'user' => $user,
             'error' => $this->takeFlash(),
             'success' => $this->takeFlash('_success'),
+            'passwordError' => $this->takeFlash('_password_error'),
+            'passwordSuccess' => $this->takeFlash('_password_success'),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -117,7 +119,45 @@ final class AuthController extends Controller
         (new User())->updateProfile((int) $_SESSION['user']['id'], $name, $phone, $address);
         $_SESSION['user']['name'] = $name;
         $_SESSION['_success'] = 'Thông tin hồ sơ đã được cập nhật.';
-        $this->redirect('/');
+        $this->redirect('/tai-khoan/ho-so');
+    }
+
+    public function changeCustomerPassword(): void
+    {
+        if (!isset($_SESSION['user'])) {
+            $this->redirect('/dang-nhap');
+        }
+        if (($_SESSION['user']['role'] ?? '') !== 'customer') {
+            $this->redirect('/admin');
+        }
+        if (!Csrf::valid($_POST['_csrf'] ?? null)) {
+            $_SESSION['_password_error'] = 'Phiên làm việc đã hết hạn. Vui lòng thử lại.';
+            $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
+        }
+
+        $currentPassword = (string) ($_POST['current_password'] ?? '');
+        $newPassword = (string) ($_POST['new_password'] ?? '');
+        $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
+        if ($currentPassword === '' || mb_strlen($newPassword) < 8 || mb_strlen($newPassword) > 200) {
+            $_SESSION['_password_error'] = 'Mật khẩu mới cần có từ 8 đến 200 ký tự; vui lòng nhập mật khẩu hiện tại.';
+            $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
+        }
+        if ($newPassword !== $confirmPassword) {
+            $_SESSION['_password_error'] = 'Mật khẩu mới và phần xác nhận chưa trùng khớp.';
+            $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
+        }
+        if ($newPassword === $currentPassword) {
+            $_SESSION['_password_error'] = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+            $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
+        }
+        if (!(new User())->changePassword((int) $_SESSION['user']['id'], $currentPassword, $newPassword)) {
+            $_SESSION['_password_error'] = 'Mật khẩu hiện tại không chính xác. Vui lòng kiểm tra lại.';
+            $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
+        }
+
+        session_regenerate_id(true);
+        $_SESSION['_password_success'] = 'Mật khẩu đã được cập nhật thành công.';
+        $this->redirect('/tai-khoan/ho-so#doi-mat-khau');
     }
 
     public function logout(): void

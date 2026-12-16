@@ -181,6 +181,44 @@ final class CarController extends Controller
             . ($voucherCode !== '' ? '; voucher: ' . $voucherCode : '')
             . ($message !== '' ? ' ' . $message : '');
         if ($action === 'deposit') {
+            $orderTotal = max(0, ($unitPrice * $quantity) - $discount);
+            $financingRequest = null;
+            if ((string) ($_POST['financing_requested'] ?? '') === '1') {
+                $downPayment = filter_var($_POST['financing_down_payment'] ?? null, FILTER_VALIDATE_INT);
+                $termMonths = filter_var($_POST['financing_term_months'] ?? null, FILTER_VALIDATE_INT);
+                $rateRanges = [12 => [6, 8], 24 => [6, 9], 36 => [7, 10], 48 => [7, 10], 60 => [8, 11], 72 => [8, 11], 84 => [8, 12]];
+                $minimumDeposit = max(1, (int) round($orderTotal * 0.1));
+                if (
+                    !empty($details['price_on_request'])
+                    || $downPayment === false || $downPayment <= $minimumDeposit || $downPayment >= $orderTotal
+                    || $termMonths === false || !isset($rateRanges[$termMonths])
+                ) {
+                    $_SESSION['_flash'] = 'Thông tin trả góp chưa hợp lệ. Tiền trả trước cần lớn hơn tiền cọc và thấp hơn tổng giá xe.';
+                    $this->redirect('/xe/' . rawurlencode((string) $car['slug']) . '#tra-gop');
+                }
+                [$minimumRate, $maximumRate] = $rateRanges[$termMonths];
+                $loanPrincipal = $orderTotal - $downPayment;
+                $monthlyPaymentAtRate = static function (float $principal, int $months, float $annualRate): float {
+                    $monthlyRate = $annualRate / 1200;
+                    return $monthlyRate === 0.0
+                        ? $principal / $months
+                        : $principal * $monthlyRate / (1 - (1 + $monthlyRate) ** (-$months));
+                };
+                $financingRequest = [
+                    'requested' => true,
+                    'down_payment' => $downPayment,
+                    'deposit_included' => true,
+                    'deposit_amount' => $minimumDeposit,
+                    'down_payment_after_deposit' => $downPayment - $minimumDeposit,
+                    'loan_principal' => $loanPrincipal,
+                    'term_months' => $termMonths,
+                    'annual_rate_min' => $minimumRate,
+                    'annual_rate_max' => $maximumRate,
+                    'monthly_payment_min' => (int) round($monthlyPaymentAtRate($loanPrincipal, $termMonths, $minimumRate)),
+                    'monthly_payment_max' => (int) round($monthlyPaymentAtRate($loanPrincipal, $termMonths, $maximumRate)),
+                    'status' => 'awaiting_consultation',
+                ];
+            }
             $paymentMethod = (string) ($_POST['payment_method'] ?? '');
             if (!in_array($paymentMethod, ['bank', 'cash'], true)) {
                 $paymentMethod = 'bank';
@@ -193,6 +231,9 @@ final class CarController extends Controller
                 ? 'unverified'
                 : ($inStock ? 'in_stock' : 'preorder');
             $paymentDetails['lead_time_days'] = max(1, (int) ($car['lead_time_days'] ?? 21));
+            if ($financingRequest !== null) {
+                $paymentDetails['financing_request'] = $financingRequest;
+            }
             if ($stockQuantity === 0) {
                 $paymentDetails['estimated_delivery_date'] = (new \DateTimeImmutable())
                     ->modify('+' . $paymentDetails['lead_time_days'] . ' days')
@@ -209,8 +250,8 @@ final class CarController extends Controller
                 'voucher_code' => $voucherCode,
                 'subtotal' => $unitPrice * $quantity,
                 'discount_total' => $discount,
-                'total' => ($unitPrice * $quantity) - $discount,
-                'deposit_amount' => max(1, (int) round((($unitPrice * $quantity) - $discount) * 0.1)),
+                'total' => $orderTotal,
+                'deposit_amount' => $financingRequest['down_payment'] ?? max(1, (int) round($orderTotal * 0.1)),
                 'delivery_at' => null,
                 'payment_info' => $paymentDetails,
             ];
@@ -234,6 +275,9 @@ final class CarController extends Controller
             } catch (VoucherException $error) {
                 $_SESSION['_flash'] = 'Mã giảm giá không còn hợp lệ: ' . $error->getMessage();
                 $this->redirect('/xe/' . rawurlencode((string) $car['slug']));
+            } catch (\DomainException $error) {
+                $_SESSION['_flash'] = 'Giá xe đã thay đổi, vui lòng kiểm tra lại khoản trả trước và gửi yêu cầu lần nữa.';
+                $this->redirect('/xe/' . rawurlencode((string) $car['slug']) . '#tra-gop');
             }
             $emailSent = true;
             try {
@@ -250,15 +294,17 @@ final class CarController extends Controller
                     $error->getMessage()
                 ));
             }
-            $_SESSION['_success'] = match ($paymentDetails['inventory_status']) {
-                'in_stock' => 'Đã tạo yêu cầu đặt cọc #' . $orderId . '. Tiền cọc bằng 10% giá xe.',
-                'preorder' => 'Đã tạo yêu cầu đặt cọc trước #' . $orderId . '. Showroom sẽ xác nhận thời gian nhận xe dự kiến.',
-                default => 'Đã tạo yêu cầu #' . $orderId . '. Showroom sẽ kiểm tra tồn kho trước khi xác nhận nhận cọc.',
-            };
+            $_SESSION['_success'] = $financingRequest !== null
+                ? 'Đã tạo yêu cầu trả góp #' . $orderId . '. Vui lòng thanh toán toàn bộ khoản trả trước đã chọn để showroom xác nhận.'
+                : match ($paymentDetails['inventory_status']) {
+                    'in_stock' => 'Đã tạo yêu cầu đặt cọc #' . $orderId . '. Tiền cọc bằng 10% giá xe.',
+                    'preorder' => 'Đã tạo yêu cầu đặt cọc trước #' . $orderId . '. Showroom sẽ xác nhận thời gian nhận xe dự kiến.',
+                    default => 'Đã tạo yêu cầu #' . $orderId . '. Showroom sẽ kiểm tra tồn kho trước khi xác nhận nhận cọc.',
+                };
             if (!$emailSent) {
                 $_SESSION['_success'] .= ' Đơn hàng đã được lưu nhưng email xác nhận chưa gửi được.';
             }
-            $this->redirect('/tai-khoan/don-hang/' . $orderId);
+            $this->redirect('/tai-khoan/don-hang/' . $orderId . '/thanh-toan');
         }
         (new CustomerInquiry())->create(
             (int) $car['id'],
@@ -362,18 +408,18 @@ final class CarController extends Controller
         }
         if (!Csrf::valid($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            $_SESSION['_flash'] = 'Phiên làm việc đã hết hạn. Vui lòng gửi lại đánh giá.';
+            $_SESSION['_flash'] = 'Phiên làm việc đã hết hạn. Vui lòng gửi lại bình luận.';
             $this->redirect('/xe/' . rawurlencode($slug));
         }
         $rating = filter_var($_POST['rating'] ?? null, FILTER_VALIDATE_INT);
         $content = trim((string) ($_POST['content'] ?? ''));
         if ($rating === false || $rating < 1 || $rating > 5 || mb_strlen($content) < 5 || mb_strlen($content) > 2000) {
-            $_SESSION['_flash'] = 'Vui lòng chọn số sao và nhập nhận xét từ 5 đến 2.000 ký tự.';
-            $this->redirect('/xe/' . rawurlencode($slug) . '#danh-gia');
+            $_SESSION['_flash'] = 'Vui lòng chọn số sao và nhập bình luận từ 5 đến 2.000 ký tự.';
+            $this->redirect('/xe/' . rawurlencode($slug) . '#binh-luan');
         }
         $cars->addReview((int) $car['id'], (int) $_SESSION['user']['id'], $rating, $content);
-        $_SESSION['_success'] = 'Cảm ơn bạn đã chia sẻ đánh giá.';
-        $this->redirect('/xe/' . rawurlencode($slug) . '#danh-gia');
+        $_SESSION['_success'] = 'Cảm ơn bạn đã chia sẻ bình luận.';
+        $this->redirect('/xe/' . rawurlencode($slug) . '#binh-luan');
     }
 
     public function checkVoucher(): void

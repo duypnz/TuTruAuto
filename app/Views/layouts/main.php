@@ -20,6 +20,7 @@ $adminNavigation = [
     ['path' => '/admin/voucher', 'prefix' => true, 'label' => 'Mã giảm giá', 'icon' => '％'],
     ['path' => '/admin/lien-he', 'prefix' => true, 'label' => 'Liên hệ khách hàng', 'icon' => '✉'],
     ['path' => '/admin/chat', 'prefix' => true, 'label' => 'Chat hỗ trợ', 'icon' => '◌'],
+    ['path' => '/admin/binh-luan', 'prefix' => true, 'label' => 'Bình luận xe', 'icon' => '▱'],
     ['path' => '/admin/tai-khoan', 'prefix' => true, 'label' => 'Tài khoản', 'icon' => '♙'],
     ['path' => '/admin/thanh-toan', 'prefix' => true, 'label' => 'Thanh toán', 'icon' => '₫'],
 ];
@@ -49,12 +50,14 @@ $adminNavigation = [
 
 <body>
 
-    <div class="topline">
-        <div class="container top-inner">
-            <span>✦ Tư vấn mua xe tận tâm · Đồng hành trên mọi hành trình</span>
-            <span>Hotline <strong>1900 6868</strong></span>
+    <?php if (!$isAdminArea): ?>
+        <div class="topline">
+            <div class="container top-inner">
+                <span>✦ Tư vấn mua xe tận tâm · Đồng hành trên mọi hành trình</span>
+                <span>Hotline <strong>1900 6868</strong></span>
+            </div>
         </div>
-    </div>
+    <?php endif; ?>
 
     <header class="site-header">
         <div class="container nav-wrap">
@@ -64,12 +67,14 @@ $adminNavigation = [
                 <span>TU TRU <small>AUTO</small></span>
             </a>
 
+            <?php if (!$isAdminArea): ?>
             <nav class="main-nav">
                 <a class="<?= $layoutPath === '/' ? 'is-active' : '' ?>" href="<?= e(url('/')) ?>">Trang chủ</a>
                 <a class="<?= str_starts_with($layoutPath, '/xe') || str_starts_with($layoutPath, '/so-sanh') ? 'is-active' : '' ?>" href="<?= e(url('/xe')) ?>">Mua xe</a>
                 <a href="<?= e(url('/#dich-vu')) ?>">Dịch vụ</a>
                 <a class="<?= $layoutPath === '/ve-chung-toi' ? 'is-active' : '' ?>" href="<?= e(url('/ve-chung-toi')) ?>">Về chúng tôi</a>
             </nav>
+            <?php endif; ?>
 
             <?php if (isset($_SESSION['user'])): ?>
 
@@ -167,7 +172,6 @@ $adminNavigation = [
                             </a>
                         <?php endforeach; ?>
                     </nav>
-                    <a class="admin-sidebar-home" href="<?= e(url('/')) ?>">← Về website</a>
                 </aside>
                 <div class="admin-content"><?= $content ?></div>
             </div>
@@ -176,6 +180,7 @@ $adminNavigation = [
         <?php endif; ?>
     </main>
 
+    <?php if (!$isAdminArea): ?>
     <footer class="footer" id="ve-chung-toi" itemscope itemtype="https://schema.org/AutoDealer">
         <div class="container footer-grid">
             <div class="footer-about">
@@ -259,6 +264,7 @@ $adminNavigation = [
             </div>
         </div>
     </footer>
+    <?php endif; ?>
     <?php if (isCustomerLoggedIn()): ?>
         <section class="support-chat" data-support-chat
             data-messages-url="<?= e(url('/tai-khoan/chat/tin-nhan')) ?>"

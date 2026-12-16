@@ -198,6 +198,62 @@ final class CustomerOrder
         return $result;
     }
 
+    public function performanceStatistics(string $period = 'year'): array
+    {
+        if (!in_array($period, ['week', 'month', 'year'], true)) {
+            $period = 'year';
+        }
+
+        $today = new \DateTimeImmutable('today');
+        if ($period === 'week') {
+            $start = $today->modify('monday this week');
+            $days = 7;
+            $keyExpression = 'DATE(created_at)';
+        } elseif ($period === 'month') {
+            $start = $today->modify('first day of this month');
+            $days = (int) $start->format('t');
+            $keyExpression = 'DATE(created_at)';
+        } else {
+            $start = $today->modify('first day of January');
+            $days = 12;
+            $keyExpression = "DATE_FORMAT(created_at, '%Y-%m')";
+        }
+
+        $end = $period === 'year' ? $start->modify('+1 year') : $start->modify('+' . $days . ' days');
+        $stmt = $this->db->prepare(
+            "SELECT {$keyExpression} AS period_key,
+                    SUM(CASE WHEN status NOT IN ('cancelled', 'refunded') THEN 1 ELSE 0 END) AS order_count,
+                    SUM(CASE WHEN status IN ('cancelled', 'refunded') THEN 1 ELSE 0 END) AS cancelled_count,
+                    COALESCE(SUM(CASE WHEN status = 'purchased' THEN total ELSE 0 END), 0) AS revenue
+             FROM customer_orders
+             WHERE created_at >= :start_at AND created_at < :end_at
+             GROUP BY period_key ORDER BY period_key"
+        );
+        $stmt->execute([
+            'start_at' => $start->format('Y-m-d 00:00:00'),
+            'end_at' => $end->format('Y-m-d 00:00:00'),
+        ]);
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[$row['period_key']] = $row;
+        }
+
+        $result = [];
+        for ($index = 0; $index < $days; $index++) {
+            $date = $period === 'year' ? $start->modify('+' . $index . ' months') : $start->modify('+' . $index . ' days');
+            $key = $period === 'year' ? $date->format('Y-m') : $date->format('Y-m-d');
+            $result[] = [
+                'period_key' => $key,
+                'label' => $period === 'year' ? $date->format('m/Y') : $date->format('d/m'),
+                'order_count' => (int) ($rows[$key]['order_count'] ?? 0),
+                'cancelled_count' => (int) ($rows[$key]['cancelled_count'] ?? 0),
+                'revenue' => (int) ($rows[$key]['revenue'] ?? 0),
+            ];
+        }
+
+        return $result;
+    }
+
     public function statistics(): array
     {
         $stmt = $this->db->prepare(
@@ -208,6 +264,9 @@ final class CustomerOrder
                 (SELECT COUNT(*)
                  FROM customer_orders
                   WHERE status NOT IN (:cancelled_status, :refunded_status)) AS order_count,
+                (SELECT COUNT(*)
+                 FROM customer_orders
+                 WHERE status IN (:cancelled_count_status, :refunded_count_status)) AS cancelled_count,
 
                 (SELECT COALESCE(SUM(i.quantity), 0)
                  FROM customer_order_items i
@@ -218,6 +277,8 @@ final class CustomerOrder
             'revenue_status' => 'purchased',
             'cancelled_status' => 'cancelled',
             'refunded_status' => 'refunded',
+            'cancelled_count_status' => 'cancelled',
+            'refunded_count_status' => 'refunded',
             'sold_status' => 'purchased',
         ]);
         $statistics = $stmt->fetch() ?: [];
@@ -225,6 +286,7 @@ final class CustomerOrder
         return [
             'revenue' => (int) ($statistics['revenue'] ?? 0),
             'order_count' => (int) ($statistics['order_count'] ?? 0),
+            'cancelled_count' => (int) ($statistics['cancelled_count'] ?? 0),
             'sold_cars' => (int) ($statistics['sold_cars'] ?? 0),
         ];
     }
@@ -241,6 +303,44 @@ final class CustomerOrder
         $stmt->execute(['id' => $orderId]);
 
         return $stmt->fetch() ?: null;
+    }
+
+    public function reportPaymentByCustomer(int $userId, int $orderId): string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT status, payment_verified_at, payment_info_json
+             FROM customer_orders
+             WHERE id = :order_id AND user_id = :user_id AND order_type = \'deposit\'
+             LIMIT 1'
+        );
+        $stmt->execute(['order_id' => $orderId, 'user_id' => $userId]);
+        $order = $stmt->fetch();
+        if (!$order) {
+            return 'unavailable';
+        }
+        if (!empty($order['payment_verified_at']) || $order['status'] === 'deposit_paid') {
+            return 'verified';
+        }
+        if ($order['status'] !== 'deposit_pending') {
+            return 'unavailable';
+        }
+        $paymentInfo = $this->decodePaymentInfo($order['payment_info_json'] ?? null);
+        if (!empty($paymentInfo['customer_payment_reported_at'])) {
+            return 'reported';
+        }
+        $paymentInfo['customer_payment_reported_at'] = date('Y-m-d H:i:s');
+        $update = $this->db->prepare(
+            'UPDATE customer_orders
+             SET payment_info_json = :payment_info_json, updated_at = NOW()
+             WHERE id = :order_id AND user_id = :user_id AND order_type = \'deposit\' AND status = \'deposit_pending\''
+        );
+        $update->execute([
+            'payment_info_json' => json_encode($paymentInfo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'order_id' => $orderId,
+            'user_id' => $userId,
+        ]);
+
+        return $update->rowCount() > 0 ? 'reported' : 'unavailable';
     }
 
     public function applyManagementChanges(int $orderId, array $changes): bool
@@ -274,11 +374,16 @@ final class CustomerOrder
     private function findOrders(string $where, array $params): array
     {
         $sql = 'SELECT o.*, COALESCE(NULLIF(o.email, \'\'), u.email) AS email,
+                       u.address AS customer_address,
                        i.id AS item_id, i.car_id, i.car_name, i.car_image,
-                       i.quantity, i.unit_price, i.options_json
+                       i.quantity, i.unit_price, i.options_json,
+                       c.brand AS car_brand, c.year AS car_year, c.body_type AS car_body_type,
+                       c.fuel AS car_fuel, c.transmission AS car_transmission,
+                       c.condition_type AS car_condition, c.car_code, c.details_json AS car_details_json
                 FROM customer_orders o
                 LEFT JOIN users u ON u.id = o.user_id
                 LEFT JOIN customer_order_items i ON i.order_id = o.id
+                LEFT JOIN cars c ON c.id = i.car_id
                 ' . $where . '
                 ORDER BY o.created_at DESC, o.id DESC';
         $stmt = $this->db->prepare($sql);
@@ -291,6 +396,7 @@ final class CustomerOrder
                     'id' => $id,
                     'user_id' => $row['user_id'],
                     'email' => $row['email'],
+                    'customer_address' => $row['customer_address'] ?? null,
                     'order_type' => $row['order_type'],
                     'status' => $row['status'],
                     'customer_name' => $row['customer_name'],
@@ -321,10 +427,19 @@ final class CustomerOrder
             }
             if ($row['item_id'] !== null) {
                 $options = json_decode((string) $row['options_json'], true);
+                $carDetails = json_decode((string) ($row['car_details_json'] ?? ''), true);
                 $orders[$id]['items'][] = [
                     'car_id' => (int) $row['car_id'],
                     'name' => $row['car_name'],
                     'image_url' => $row['car_image'],
+                    'brand' => $row['car_brand'] ?? null,
+                    'year' => $row['car_year'] ?? null,
+                    'body_type' => $row['car_body_type'] ?? null,
+                    'fuel' => $row['car_fuel'] ?? null,
+                    'transmission' => $row['car_transmission'] ?? null,
+                    'condition_type' => $row['car_condition'] ?? null,
+                    'car_code' => $row['car_code'] ?? null,
+                    'specs' => is_array($carDetails['specs'] ?? null) ? $carDetails['specs'] : [],
                     'quantity' => (int) $row['quantity'],
                     'unit_price' => $row['unit_price'],
                     'options' => is_array($options) ? $options : [],

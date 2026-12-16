@@ -12,8 +12,38 @@ if ($variants === []) {
     ];
 }
 $colors = is_array($details['colors'] ?? null) ? $details['colors'] : [];
+$exteriorImageMap = is_array($colors['image_map'] ?? null) ? $colors['image_map'] : [];
 $exteriorColors = is_array($colors['exterior'] ?? null) ? $colors['exterior'] : ['Trắng', 'Đen', 'Bạc', 'Xanh'];
 $interiorColors = is_array($colors['interior'] ?? null) ? $colors['interior'] : ['Đen', 'Be', 'Nâu'];
+$financingTerms = [12 => '6–8%', 24 => '6–9%', 36 => '7–10%', 48 => '7–10%', 60 => '8–11%', 72 => '8–11%', 84 => '8–12%'];
+$defaultExteriorColor = '';
+foreach ($exteriorColors as $color) {
+    $colorName = is_array($color) ? (string) ($color['name'] ?? '') : (string) $color;
+    $colorImage = is_array($color) ? (string) ($color['image_url'] ?? $color['image'] ?? '') : (string) ($exteriorImageMap[$colorName] ?? '');
+    if ($colorName !== '' && $colorImage !== '') {
+        $defaultExteriorColor = $colorName;
+        break;
+    }
+}
+if ($defaultExteriorColor === '' && $exteriorColors !== []) {
+    $firstExteriorColor = reset($exteriorColors);
+    $defaultExteriorColor = is_array($firstExteriorColor)
+        ? (string) ($firstExteriorColor['name'] ?? '')
+        : (string) $firstExteriorColor;
+}
+$colorGalleryImages = array_values(array_filter(
+    $exteriorImageMap,
+    static fn (mixed $image): bool => is_string($image) && trim($image) !== ''
+));
+foreach ($exteriorColors as $color) {
+    if (is_array($color)) {
+        $image = trim((string) ($color['image_url'] ?? $color['image'] ?? ''));
+        if ($image !== '') {
+            $colorGalleryImages[] = $image;
+        }
+    }
+}
+$car['gallery'] = array_values(array_unique(array_merge($car['gallery'] ?? [], $colorGalleryImages)));
 $options = is_array($details['options'] ?? null) ? $details['options'] : [];
 $price = (int) ($car['discount_price'] ?: $car['price']);
 $isAdmin = $isAdmin ?? false;
@@ -131,7 +161,7 @@ if (!empty($car['video_url'])) {
 }
 ob_start();
 ?>
-<section class="detail">
+<section class="detail car-detail-page">
     <div class="container">
         <nav class="breadcrumbs" aria-label="Điều hướng">
             <a href="<?= e(url('/')) ?>">Trang chủ</a><span>›</span>
@@ -145,7 +175,7 @@ ob_start();
         <div class="detail-grid">
             <div class="detail-gallery">
                 <div class="detail-image">
-                    <img id="car-main-image" src="<?= e(image_src($car['gallery'][0])) ?>" alt="<?= e($car['name']) ?>">
+                    <img id="car-main-image" src="<?= e(image_src($car['gallery'][0])) ?>" data-default-image="<?= e(image_src($car['gallery'][0])) ?>" alt="<?= e($car['name']) ?>">
                     <span class="image-badge"><?= e($car['badge'] ?: $stockLabel) ?></span>
                 </div>
 
@@ -168,25 +198,31 @@ ob_start();
                     <p class="model-credit">Mô hình minh họa: vinish.dev, giấy phép CC BY 4.0.</p>
                 </section>
 
+                <?php if (empty($details['price_on_request']) && $price > 1): ?>
                 <section class="installment-calculator" id="tra-gop" data-installment-calculator>
                     <div><span class="eyebrow"><span></span> ƯỚC TÍNH THAM KHẢO</span><h2>Tính khoản trả góp</h2><p>Chưa gồm phí, bảo hiểm và điều kiện duyệt vay của ngân hàng.</p></div>
                     <div class="installment-fields">
-                        <label>Số tiền đặt cọc
-                            <input name="down_payment_amount" type="number" min="0" step="1000000" value="<?= e((string) round($price * 0.1)) ?>" required>
-                            <small data-down-payment-hint>10% giá xe</small>
+                        <label>Số tiền trả trước (đã gồm cọc)
+                            <input name="down_payment_amount" type="number" min="0" step="1000000" value="<?= e((string) round($price * 0.2)) ?>" required>
+                            <small data-down-payment-hint>20% giá xe (tham khảo)</small>
                         </label>
                         <label>Thời hạn vay
                             <select name="term_months">
-                                <?php foreach ([12 => '6–8%', 24 => '6–9%', 36 => '7–10%', 48 => '7–10%', 60 => '8–11%', 72 => '8–11%', 84 => '8–12%'] as $term => $rate): ?>
+                                <?php foreach ($financingTerms as $term => $rate): ?>
                                     <option value="<?= $term ?>" data-rate-label="<?= e($rate) ?>" <?= $term === 60 ? 'selected' : '' ?>><?= $term ?> tháng — <?= e($rate) ?>/năm</option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
                     </div>
                     <p class="installment-rate" data-installment-rate>Biên độ lãi suất: 8–11%/năm</p>
-                    <button class="button button-outline" type="button" data-calculate-installment>Tính khoản trả hàng tháng</button>
-                    <p class="installment-result" data-installment-result aria-live="polite">Chọn số tiền cọc và thời hạn vay để xem khoản thanh toán dự kiến.</p>
+                    <p class="installment-result" data-installment-result aria-live="polite">Nhập số tiền trả trước và chọn thời hạn vay để xem khoản thanh toán dự kiến.</p>
                 </section>
+                <?php else: ?>
+                <section class="installment-calculator" id="tra-gop">
+                    <div><span class="eyebrow"><span></span> ƯỚC TÍNH THAM KHẢO</span><h2>Tính khoản trả góp</h2>
+                        <p>Xe đang niêm yết giá liên hệ. Vui lòng hỏi showroom để nhận giá và phương án vay phù hợp.</p></div>
+                </section>
+                <?php endif; ?>
                 <div class="detail-thumbnails" aria-label="Thư viện ảnh xe">
                     <?php foreach ($car['gallery'] as $index => $image): ?>
                         <button class="detail-thumbnail <?= $index === 0 ? 'is-active' : '' ?>" type="button"
@@ -263,8 +299,8 @@ ob_start();
                     <fieldset class="color-picker">
                         <legend>Màu ngoại thất</legend>
                         <select name="exterior">
-                            <?php foreach ($exteriorColors as $color): $colorName = is_array($color) ? (string) ($color['name'] ?? '') : (string) $color; ?>
-                                <?php if ($colorName !== ''): ?><option value="<?= e($colorName) ?>"><?= e($colorName) ?></option><?php endif; ?>
+                            <?php foreach ($exteriorColors as $color): $colorName = is_array($color) ? (string) ($color['name'] ?? '') : (string) $color; $colorImage = is_array($color) ? (string) ($color['image_url'] ?? $color['image'] ?? '') : (string) ($exteriorImageMap[$colorName] ?? ''); ?>
+                                <?php if ($colorName !== ''): ?><option value="<?= e($colorName) ?>" data-color-image="<?= e($colorImage !== '' ? image_src($colorImage) : '') ?>" <?= $colorName === $defaultExteriorColor ? 'selected' : '' ?>><?= e($colorName) ?></option><?php endif; ?>
                             <?php endforeach; ?>
                         </select>
                     </fieldset>
@@ -296,9 +332,28 @@ ob_start();
                         <small class="voucher-hint">Mã mẫu TUTRU5: giảm 5% cho đơn từ 500 triệu đồng.</small>
                     </div>
 
+                    <?php if (isCustomerLoggedIn() && empty($details['price_on_request']) && $price > 1): ?>
+                    <fieldset class="financing-request" data-financing-request>
+                        <label class="financing-request-toggle"><input type="checkbox" name="financing_requested" value="1" data-financing-toggle>
+                            <span><strong>Đăng ký mua xe trả góp</strong><small>Showroom sẽ liên hệ tư vấn hồ sơ vay. Tiền đặt cọc 10% được tính trong khoản trả trước.</small></span>
+                        </label>
+                        <div class="financing-request-fields" data-financing-fields hidden>
+                            <label>Số tiền trả trước (bao gồm tiền cọc)
+                                <input name="financing_down_payment" type="number" min="1" step="1000000" value="<?= e((string) round($price * 0.2)) ?>" required disabled data-financing-down-payment>
+                            </label>
+                            <label>Thời hạn vay
+                                <select name="financing_term_months" disabled data-financing-term>
+                                    <?php foreach ($financingTerms as $term => $rate): ?><option value="<?= $term ?>" data-rate-label="<?= e($rate) ?>" <?= $term === 60 ? 'selected' : '' ?>><?= $term ?> tháng — <?= e($rate) ?>/năm</option><?php endforeach; ?>
+                                </select>
+                            </label>
+                            <p data-financing-preview>Khoản vay và số tiền trả hàng tháng được ước tính bên trên.</p>
+                        </div>
+                    </fieldset>
+                    <?php endif; ?>
+
                     <?php if (isCustomerLoggedIn()): ?>
                     <fieldset class="deposit-payment-method">
-                        <legend>Phương thức thanh toán tiền cọc</legend>
+                        <legend data-payment-method-label>Phương thức thanh toán tiền cọc</legend>
                         <label class="payment-choice">
                             <input type="radio" name="payment_method" value="bank" checked>
                             <span class="payment-choice-icon" aria-hidden="true">↗</span>
@@ -311,11 +366,11 @@ ob_start();
                         </label>
                     </fieldset>
                     <?php endif; ?>
-                    <?php if (isCustomerLoggedIn()): ?><p class="deposit-amount-preview" data-deposit-preview>Tiền cọc dự kiến (10%): <strong><?= money((int) round($price * 0.1)) ?></strong></p><?php endif; ?>
+                    <?php if (isCustomerLoggedIn()): ?><p class="deposit-amount-preview" data-deposit-preview><span data-deposit-label>Tiền cọc dự kiến (10%):</span> <strong><?= money((int) round($price * 0.1)) ?></strong></p><?php endif; ?>
                     <?php if (isCustomerLoggedIn() && $stockQuantity === 0): ?><p class="preorder-notice"><strong>Đặt trước xe chưa có sẵn</strong><span>Thời gian dự kiến <?= $leadTimeDays ?> ngày; showroom sẽ liên hệ xác nhận lịch giao trước khi chốt đơn.</span></p><?php elseif (isCustomerLoggedIn() && $stockQuantity === null): ?><p class="preorder-notice"><strong>Tồn kho chưa được xác nhận</strong><span>Showroom sẽ kiểm tra xe thực tế và xác nhận khả năng giao xe trước khi tiếp nhận tiền cọc.</span></p><?php endif; ?>
                     <div class="purchase-actions">
                         <?php if (isCustomerLoggedIn()): ?>
-                            <button class="button button-dark" name="action" value="deposit" type="submit" <?= $car['status'] === 'hidden' ? 'disabled' : '' ?>><?= $stockQuantity === null ? 'Yêu cầu đặt cọc · xác nhận tồn kho' : ($stockQuantity > 0 ? 'Đặt cọc xe' : 'Đặt cọc trước · chờ xe về') ?></button>
+                            <button class="button button-dark" name="action" value="deposit" type="submit" data-financing-submit-label="<?= $stockQuantity === null ? 'Yêu cầu trả trước · xác nhận tồn kho' : ($stockQuantity > 0 ? 'Thanh toán khoản trả trước' : 'Trả trước · chờ xe về') ?>" <?= $car['status'] === 'hidden' ? 'disabled' : '' ?>><?= $stockQuantity === null ? 'Yêu cầu đặt cọc · xác nhận tồn kho' : ($stockQuantity > 0 ? 'Đặt cọc xe' : 'Đặt cọc trước · chờ xe về') ?></button>
                         <?php elseif ($isAdmin): ?>
                             <p class="deposit-login-notice">Tài khoản quản trị chỉ dùng quản lý website, không thể đặt cọc xe.</p>
                         <?php else: ?>
@@ -417,26 +472,26 @@ ob_start();
             </div>
         </section>
 
-        <section class="reviews-section" id="danh-gia">
-            <div class="section-heading"><div><span class="eyebrow"><span></span> CHIA SẺ TRẢI NGHIỆM</span><h2>Đánh giá của khách hàng</h2></div>
-                <div class="review-score"><strong><?= number_format((float) $reviewSummary['average'], 1) ?></strong><span>★</span><small><?= (int) $reviewSummary['total'] ?> đánh giá</small></div>
+        <section class="reviews-section" id="binh-luan">
+            <div class="section-heading"><div><span class="eyebrow"><span></span> CHIA SẺ TRẢI NGHIỆM</span><h2>Bình luận xe của khách hàng</h2></div>
+                <div class="review-score"><strong><?= number_format((float) $reviewSummary['average'], 1) ?></strong><span>★</span><small><?= (int) $reviewSummary['total'] ?> bình luận</small></div>
             </div>
             <?php if (isCustomerLoggedIn()): ?>
                 <form class="review-form" method="post" action="<?= e(url('/xe/' . $car['slug'] . '/danh-gia')) ?>">
                     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-                    <label>Chấm điểm<select name="rating" required><option value="">Chọn số sao</option><?php for ($rating = 5; $rating >= 1; $rating--): ?><option value="<?= $rating ?>"><?= $rating ?> sao</option><?php endfor; ?></select></label>
-                    <label>Nhận xét<textarea name="content" rows="4" minlength="5" maxlength="2000" required placeholder="Chia sẻ cảm nhận của bạn về mẫu xe"></textarea></label>
-                    <button class="button button-dark" type="submit">Gửi đánh giá</button>
+                    <label>Chấm điểm xe<select name="rating" required><option value="">Chọn số sao</option><?php for ($rating = 5; $rating >= 1; $rating--): ?><option value="<?= $rating ?>"><?= $rating ?> sao</option><?php endfor; ?></select></label>
+                    <label>Bình luận<textarea name="content" rows="4" minlength="5" maxlength="2000" required placeholder="Chia sẻ cảm nhận của bạn về mẫu xe"></textarea></label>
+                    <button class="button button-dark" type="submit">Gửi bình luận</button>
                 </form>
             <?php else: ?>
-                <p class="review-login">Vui lòng <a href="<?= e(url('/dang-nhap')) ?>">đăng nhập</a> để gửi đánh giá.</p>
+                <p class="review-login">Vui lòng <a href="<?= e(url('/dang-nhap')) ?>">đăng nhập</a> để gửi bình luận.</p>
             <?php endif; ?>
             <div class="review-list">
                 <?php if ($reviews): foreach ($reviews as $review): ?>
                     <article class="review-item"><div><strong><?= e($review['name']) ?></strong><span><?= str_repeat('★', (int) $review['rating']) ?><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span></div>
                         <small><?= e(date('d/m/Y', strtotime($review['created_at']))) ?></small><p><?= nl2br(e($review['content'])) ?></p>
                     </article>
-                <?php endforeach; else: ?><p class="review-login">Chưa có đánh giá. Hãy là người đầu tiên chia sẻ trải nghiệm.</p><?php endif; ?>
+                <?php endforeach; else: ?><p class="review-login">Chưa có bình luận. Hãy là người đầu tiên chia sẻ trải nghiệm.</p><?php endif; ?>
             </div>
         </section>
 

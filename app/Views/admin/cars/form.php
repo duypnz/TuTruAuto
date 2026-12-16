@@ -40,22 +40,44 @@ if ($galleryValue === '' && is_array($car) && !empty($car['gallery_json'])) {
     }
 }
 $detailsValue = (string) ($old['details_json'] ?? '');
+$colorImageValue = (string) ($old['color_images'] ?? '');
 if ($detailsValue === '' && is_array($car) && !empty($car['details_json'])) {
+    $savedDetails = json_decode((string) $car['details_json'], true) ?: [];
     $detailsValue = (string) json_encode(
-        json_decode((string) $car['details_json'], true) ?: new stdClass(),
+        $savedDetails ?: new stdClass(),
         JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
     );
+    $savedColors = is_array($savedDetails['colors'] ?? null) ? $savedDetails['colors'] : [];
+    $savedExteriorColors = $savedColors['exterior'] ?? [];
+    if (is_array($savedExteriorColors)) {
+        $colorImageLines = array_map(
+            static function (mixed $color): string {
+                if (!is_array($color)) {
+                    return '';
+                }
+                $name = trim((string) ($color['name'] ?? ''));
+                $image = trim((string) ($color['image_url'] ?? $color['image'] ?? ''));
+                return $name !== '' && $image !== '' ? $name . ' | ' . $image : '';
+            },
+            $savedExteriorColors
+        );
+        foreach (is_array($savedColors['image_map'] ?? null) ? $savedColors['image_map'] : [] as $colorName => $imageUrl) {
+            $colorImageLines[] = trim((string) $colorName) . ' | ' . trim((string) $imageUrl);
+        }
+        $colorImageValue = implode("\n", array_filter($colorImageLines));
+    }
 }
 $galleryCount = count(array_filter(
     array_map('trim', preg_split('/\r\n|\r|\n/', $galleryValue) ?: []),
     static fn (string $image): bool => $image !== ''
 ));
 ?>
-<section class="admin-page"><div class="container">
+<section class="admin-page admin-car-form-page"><div class="container">
     <div class="admin-heading"><div><span class="eyebrow"><span></span> KHU VỰC QUẢN TRỊ</span><h1><?= e($title) ?></h1><p>Điền thông tin xe. Các trường có dấu * là bắt buộc.</p></div><span class="admin-badge">ADMIN</span></div>
     <?php if (isset($errors['_form'])): ?><div class="auth-alert" role="alert"><?= e($errors['_form']) ?></div><?php endif; ?>
-    <div class="admin-panel">
-        <form method="post" action="<?= e($car ? url('/admin/xe/' . (int)$car['id'] . '/cap-nhat') : url('/admin/xe')) ?>" enctype="multipart/form-data" class="auth-form">
+    <div class="admin-panel admin-car-form-panel">
+        <div class="admin-car-form-intro"><span class="admin-car-form-icon" aria-hidden="true">✦</span><div><strong>Thông tin mẫu xe</strong><p>Nhập đầy đủ cấu hình và hình ảnh để khách hàng dễ dàng tìm hiểu mẫu xe.</p></div></div>
+        <form method="post" action="<?= e($car ? url('/admin/xe/' . (int)$car['id'] . '/cap-nhat') : url('/admin/xe')) ?>" enctype="multipart/form-data" class="auth-form admin-car-form">
             <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
             <label>Tên xe *<input type="text" name="name" maxlength="180" required value="<?= e($val('name')) ?>"><?php if (isset($errors['name'])): ?><small style="color:#c0392b;"><?= e($errors['name']) ?></small><?php endif; ?></label>
             <label>Thương hiệu *<select name="brand" required>
@@ -94,6 +116,7 @@ $galleryCount = count(array_filter(
             <label>Badge<input type="text" name="badge" maxlength="80" value="<?= e($val('badge')) ?>" placeholder="Mới, Hot, Khuyến mãi..."><?php if (isset($errors['badge'])): ?><small style="color:#c0392b;"><?= e($errors['badge']) ?></small><?php endif; ?></label>
             <label>Mô tả<textarea name="description" rows="4"><?= e($val('description')) ?></textarea></label>
             <label>Ảnh thư viện (<?= $galleryCount ?> ảnh; mỗi dòng một URL HTTPS hoặc đường dẫn uploads/cars/...)<textarea name="gallery_urls" rows="6" placeholder="https://..."><?= e($galleryValue) ?></textarea><small>Nên có 10 ảnh phụ chụp đúng mẫu xe, ngoài ảnh đại diện. Chỉ thêm ảnh showroom sở hữu hoặc được phép sử dụng.</small><?php if (isset($errors['gallery_urls'])): ?><small style="color:#c0392b;"><?= e($errors['gallery_urls']) ?></small><?php endif; ?></label>
+            <label>Ảnh theo màu ngoại thất (mỗi dòng: màu | URL ảnh)<textarea name="color_images" rows="4" placeholder="Trắng | https://example.com/xe-trang.jpg&#10;Đen | uploads/cars/xe-den.jpg"><?= e($colorImageValue) ?></textarea><small>Khi khách chọn màu, ảnh chính sẽ đổi theo. Ảnh cần là URL HTTPS hoặc đường dẫn uploads/cars/...</small><?php if (isset($errors['color_images'])): ?><small style="color:#c0392b;"><?= e($errors['color_images']) ?></small><?php endif; ?></label>
             <label>Video giới thiệu (URL HTTPS)<input type="url" name="video_url" maxlength="1000" value="<?= e($val('video_url')) ?>" placeholder="https://..."><?php if (isset($errors['video_url'])): ?><small style="color:#c0392b;"><?= e($errors['video_url']) ?></small><?php endif; ?></label>
             <label>Thông số, phiên bản và trang bị (JSON)<textarea name="details_json" rows="18" spellcheck="false"><?= e($detailsValue ?: '{}') ?></textarea><small>Nhập đầy đủ specs: engine, displacement, power, torque, transmission, fuel, consumption, dimensions, wheelbase, ground_clearance, seats, doors, tank, trunk, origin. Xe cũ thêm mileage, owners, license_plate, inspection. Thêm variants, colors, options, safety, comfort, highlights, pros, cons.</small><?php if (isset($errors['details_json'])): ?><small style="color:#c0392b;"><?= e($errors['details_json']) ?></small><?php endif; ?></label>
             <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" name="featured" value="1" <?= $checked('featured') ?>> Xe nổi bật</label>
@@ -104,7 +127,7 @@ $galleryCount = count(array_filter(
             </label>
             <button class="button button-dark auth-submit" type="submit"><?= $car ? 'Cập nhật xe' : 'Thêm xe' ?> <span>→</span></button>
         </form>
-        <p style="margin-top:12px;"><a href="<?= e(url('/admin/xe')) ?>">← Quay lại danh sách</a></p>
+        <p class="admin-car-form-back"><a href="<?= e(url('/admin/xe')) ?>">← Quay lại danh sách xe</a></p>
     </div>
 </div></section>
 <?php $content = ob_get_clean(); require dirname(__DIR__, 2) . '/layouts/main.php'; ?>

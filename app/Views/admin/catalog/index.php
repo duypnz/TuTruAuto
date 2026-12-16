@@ -28,7 +28,7 @@ ob_start();
         <?php foreach ($groups as $type => $label): ?>
             <?php $groupOptions = array_values(array_filter($options, static fn (array $option): bool => $option['option_type'] === $type)); ?>
             <section class="admin-panel"><h2><?= e($label) ?></h2>
-                <?php if ($groupOptions): ?><ul class="catalog-option-list"><?php foreach ($groupOptions as $option): ?><li><?= e($option['name']) ?><span><?= (int) $option['is_active'] === 1 ? 'Đang dùng' : 'Đã ẩn' ?></span></li><?php endforeach; ?></ul>
+                <?php if ($groupOptions): ?><ul class="catalog-option-list"><?php foreach ($groupOptions as $option): ?><li><span class="catalog-option-name"><?= e($option['name']) ?> · <?= (int) $option['is_active'] === 1 ? 'Đang dùng' : 'Đã ẩn' ?></span><form method="post" action="<?= e(url('/admin/danh-muc/' . (int) $option['id'] . '/xoa')) ?>" onsubmit="return confirm('Xóa lựa chọn danh mục này?');"><input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>"><button class="button button-delete" type="submit">Xóa</button></form></li><?php endforeach; ?></ul>
                 <?php else: ?><p>Chưa có danh mục.</p><?php endif; ?>
             </section>
         <?php endforeach; ?>

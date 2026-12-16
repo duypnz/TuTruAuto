@@ -196,6 +196,37 @@ final class Car
         return $stmt->fetch() ?: ['total' => 0, 'average' => 0];
     }
 
+    public function allReviews(int $limit = 20, int $offset = 0): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.id, r.content, r.created_at, u.name AS customer_name,
+                    u.email AS customer_email, c.name AS car_name, c.slug AS car_slug
+             FROM car_reviews r
+             INNER JOIN users u ON u.id = r.user_id
+             INNER JOIN cars c ON c.id = r.car_id
+             ORDER BY r.created_at DESC, r.id DESC
+             LIMIT :limit OFFSET :offset'
+        );
+        $stmt->bindValue(':limit', max(1, min(100, $limit)), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    public function reviewCount(): int
+    {
+        return (int) $this->db->query('SELECT COUNT(*) FROM car_reviews')->fetchColumn();
+    }
+
+    public function deleteReview(int $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM car_reviews WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function addReview(int $carId, int $userId, int $rating, string $content): void
     {
         $stmt = $this->db->prepare(

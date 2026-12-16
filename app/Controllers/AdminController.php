@@ -23,12 +23,17 @@ final class AdminController extends Controller
         }
 
         $orders = new CustomerOrder();
+        $period = (string) ($_GET['period'] ?? 'year');
+        if (!in_array($period, ['week', 'month', 'year'], true)) {
+            $period = 'year';
+        }
         $this->render('admin/dashboard', [
             'title' => 'Quản trị',
             'userCount' => (new User())->countAll(),
             'carCount' => (new Car())->countAll(),
             'salesStats' => $orders->statistics(),
-            'monthlyStats' => $orders->monthlyStatistics(),
+            'monthlyStats' => $orders->performanceStatistics($period),
+            'period' => $period,
             'admin' => $_SESSION['user'],
             'showEmailTest' => Environment::get('APP_ENV') === 'development',
         ]);
